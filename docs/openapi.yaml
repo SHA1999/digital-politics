@@ -1,0 +1,96 @@
+openapi: 3.1.0
+info:
+  title: Kshetra API
+  version: 0.1.0
+  description: |
+    Every call except sign-in needs `Authorization: Bearer <token>`. The token names a tenant and a member; row-level
+    security in PostgreSQL limits every query to that tenant, and the member's role and area limit it further.
+    Errors have the shape `{ "error": "text for a person" }`. Behind the supplied reverse proxy, paths start with `/api`.
+servers: [{ url: http://localhost:8080 }, { url: http://localhost:8000/api }]
+security: [{ bearer: [] }]
+paths:
+  /healthz: { get: { summary: The process is running, security: [], responses: { '200': { description: OK } } } }
+  /readyz: { get: { summary: The database and PostGIS answer, security: [], responses: { '200': { description: OK } } } }
+  /v1/login:
+    post:
+      summary: Sign in. Ten attempts a minute per address
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: Token valid for 12 hours, content: { application/json: { schema: { type: object, properties: { token: { type: string } } } } } }, '400': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /v1/bootstrap:
+    get:
+      summary: Everything this member may see, plus a cursor for later syncs
+      description: Workers get their own tracks and tasks and the visits in their booths. Coordinators get their mandal. Results below 100 votes arrive without the vote split.
+      responses: { '200': { description: 'Object with me, today, synthetic, members, assignments, visits, tracks, boundaries, polls, audit, seats and cursor' }, '401': { $ref: '#/components/responses/Error' } }
+  /v1/sync:
+    post:
+      summary: Send queued changes and receive what others did since the cursor
+      description: Safe to repeat. A change is stored once under the id its device gave it. A refused change does not stop the rest of the batch.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ops, since], properties: { since: { type: integer, minimum: 0 }, ops: { type: array, maxItems: 500, items: { $ref: '#/components/schemas/Op' } } } } } } }
+      responses: { '200': { description: 'accepted (ids), rejected ({id, reason}), ops, cursor, audit', content: { application/json: { schema: { $ref: '#/components/schemas/SyncReply' } } } } }
+  /v1/coverage:
+    get:
+      summary: Street coverage from GPS and recorded house visits, as separate figures
+      parameters: [{ $ref: '#/components/parameters/From' }, { $ref: '#/components/parameters/To' }, { $ref: '#/components/parameters/Level' }]
+      responses: { '200': { description: 'travelledKm and areas[] with streets, coveredStreets, missedStreets, totalKm, coveredKm, repeatedKm, coverage, recordedVisits, homesVisited, buildings' } }
+  /v1/plan:
+    get:
+      summary: Booth gaps, largest first, and suggested tasks for people without work that day
+      parameters: [{ name: date, in: query, schema: { type: string, format: date }, description: Defaults to tomorrow in India }]
+      responses: { '200': { description: 'date, suggestions[] (send them back as assignment.create to accept) and gaps[]' }, '403': { $ref: '#/components/responses/Error' } }
+  /v1/results:
+    get:
+      summary: Turnout and vote share for a poll, by area
+      parameters: [{ name: poll, in: query, required: true, schema: { type: string } }, { $ref: '#/components/parameters/Level' }]
+      responses: { '200': { description: 'areas[] with electors, polled, turnout, votes, share, lead, marginPct, suppressed and withheldBooths' }, '404': { $ref: '#/components/responses/Error' } }
+  /v1/scenario:
+    post:
+      summary: Uniform swing and turnout change on past booth totals. Arithmetic, not a forecast
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [poll, swing], properties: { poll: { type: string }, level: { $ref: '#/components/schemas/Level' }, swing: { type: array, items: { type: number, minimum: -60, maximum: 60 }, minItems: 3, maxItems: 3 }, turnout: { type: object, properties: { all: { type: number }, mandal: { type: object, additionalProperties: { type: number } } } } } } } } }
+      responses: { '200': { description: 'areas[] with before and after' } }
+  /v1/state: { get: { summary: One summary row per seat. State-level roles only, responses: { '200': { description: 'seats[]' }, '403': { $ref: '#/components/responses/Error' } } } }
+  /v1/quality: { get: { summary: Share of geography records that pass each quality rule, responses: { '200': { description: 'checks[] with id, ok and total' } } } }
+  /v1/audit: { get: { summary: The newest 500 activity entries, responses: { '200': { description: 'entries[]' } } } }
+  /v1/audit/verify: { get: { summary: Recompute the whole hash chain, responses: { '200': { description: 'entries, intact and brokenAt' } } } }
+  /v1/boundaries/validate:
+    post:
+      summary: Check GeoJSON, KML or WKT before saving it
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [text], properties: { text: { type: string }, parent: { type: object, properties: { layer: { type: string, enum: [ac, mandal, village, ward, booth] }, unit: { type: integer } } } } } } } }
+      responses: { '200': { description: 'shapes[] with name, issues[] and postgis (valid, km2, seats it touches)' }, '400': { $ref: '#/components/responses/Error' } }
+  /v1/at:
+    get:
+      summary: Administrative and electoral units at a point
+      parameters: [{ name: lng, in: query, required: true, schema: { type: number } }, { name: lat, in: query, required: true, schema: { type: number } }]
+      responses: { '200': { description: 'administrative[] and electoral[], largest first' } }
+  /v1/tiles/{layer}/{z}/{x}/{y}.mvt:
+    get:
+      summary: Mapbox vector tiles from PostGIS
+      parameters:
+        - { name: layer, in: path, required: true, schema: { type: string, enum: [assembly, ward, booth, mandal, village, street, building] } }
+        - { name: z, in: path, required: true, schema: { type: integer } }
+        - { name: x, in: path, required: true, schema: { type: integer } }
+        - { name: y, in: path, required: true, schema: { type: integer } }
+      responses: { '200': { description: A tile. Empty below the layer's lowest zoom, content: { application/vnd.mapbox-vector-tile: {} } } }
+components:
+  securitySchemes: { bearer: { type: http, scheme: bearer, bearerFormat: JWT } }
+  parameters:
+    From: { name: from, in: query, schema: { type: string, format: date } }
+    To: { name: to, in: query, schema: { type: string, format: date } }
+    Level: { name: level, in: query, schema: { $ref: '#/components/schemas/Level' } }
+  responses: { Error: { description: What went wrong, content: { application/json: { schema: { type: object, properties: { error: { type: string } } } } } } }
+  schemas:
+    Level: { type: string, enum: [constituency, mandal, village, ward, booth] }
+    Op:
+      type: object
+      description: One change. Unknown fields are refused, so a voter's preference cannot be attached to a visit.
+      required: [id, device, actor, at, type, data]
+      properties:
+        id: { type: string, description: Made on the device }
+        device: { type: string }
+        actor: { type: string, description: Must be the signed-in member }
+        at: { type: integer, description: Epoch milliseconds on the device }
+        type: { type: string, enum: [assignment.create, assignment.status, track.add, visit.add, boundary.save, boundary.publish] }
+        data: { type: object, description: 'See Payload in packages/core/src/sync.ts and the record types in packages/core/src/types.ts' }
+    SyncReply:
+      type: object
+      properties: { accepted: { type: array, items: { type: string } }, rejected: { type: array, items: { type: object, properties: { id: { type: string }, reason: { type: string } } } }, ops: { type: array, items: { $ref: '#/components/schemas/Op' } }, cursor: { type: integer }, audit: { type: array, items: { type: object } } }

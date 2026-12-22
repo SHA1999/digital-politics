@@ -3,7 +3,11 @@ pg.types.setTypeParser(20, Number);        // bigint: epoch milliseconds and cou
 pg.types.setTypeParser(1082, s => s);      // date: keep YYYY-MM-DD, never shift it through a time zone
 
 export type Tx = pg.PoolClient;
-export const makePool = (url: string) => new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL ?? 10), statement_timeout: 20000, idle_in_transaction_session_timeout: 30000 });
+export function makePool(url: string) {
+  const p = new pg.Pool({ connectionString: url, max: Number(process.env.DB_POOL ?? 10), statement_timeout: 20000, idle_in_transaction_session_timeout: 30000 });
+  // Without a listener, a database restart would end the process. The pool replaces the lost connection by itself.
+  p.on('error', e => console.error('idle database connection lost:', e.message)); return p;
+}
 
 /** Runs `f` as the restricted role with one tenant visible. Row-level security does the filtering. */
 export async function asTenant<T>(pool: pg.Pool, tenant: string | null, f: (c: Tx) => Promise<T>): Promise<T> {

@@ -26,6 +26,8 @@ export async function buildApp({ pool, secret, origins = [], logger = false, log
   app.setErrorHandler((e: Error & { statusCode?: number; validation?: unknown }, q, r) => { const s = e.statusCode ?? 500; if (s >= 500) q.log.error(e); r.code(s).send({ error: s >= 500 ? 'The server could not complete this' : s === 401 ? 'Sign in again' : s === 429 ? 'Too many requests, wait a minute' : e.message }); });
   app.setNotFoundHandler((_q, r) => r.code(404).send({ error: 'Not found' }));
 
+  const paths: string[] = []; app.addHook('onRoute', r => { if (r.method !== 'HEAD' && r.method !== 'OPTIONS') paths.push(`${r.method} ${r.url}`); }); app.decorate('paths', paths);
+
   /** Verifies the token, then loads the member again, so a removed account stops working at once. */
   const run = <T>(q: FastifyRequest, need: C.Action | null, f: (c: Tx, w: Who) => Promise<T>) => {
     return q.jwtVerify<{ t: string; m: string }>().catch(() => { throw new Fail(401, ''); }).then(tok => asTenant(pool, tok.t, async c => {
@@ -97,7 +99,13 @@ export async function buildApp({ pool, secret, origins = [], logger = false, log
   app.post<{ Body: { text: string; parent?: { layer: string; unit: number } } }>('/v1/boundaries/validate', { schema: { body: { type: 'object', required: ['text'], additionalProperties: false, properties: { text: { type: 'string', maxLength: 6e6 }, parent: { type: 'object', required: ['layer', 'unit'], additionalProperties: false, properties: { layer: { type: 'string', enum: ['ac', 'mandal', 'village', 'ward', 'booth'] }, unit: { type: 'integer', minimum: 0 } } } } } } }, q => run(q, 'boundary.edit', async (c, w) => {
     let shapes: C.Imported[]; try { shapes = C.parseBoundaryFile(q.body.text); } catch (e) { throw new Fail(400, (e as Error).message); }
     const par = q.body.parent, parent = par && seatGeo(w.seat).poly[par.layer as 'ac'][par.unit];
-    return { shapes: await Promise.all(shapes.slice(0, 50).map(async s => { const issues = C.validateBoundary(s.g, { parent, toleranceM2: 400 }), r = issues.some(i => i.level === 'error') ? null : (await c.query('select st_isvalid(g) as valid, st_area(g::geography) / 1e6 as km2, array(select number from geo.electoral_unit u where level = $2 and st_intersects(u.geom, g)) as seats from (select st_setsrid(st_geomfromgeojson($1), 4326) as g) x', [JSON.stringify({ type: 'MultiPolygon', coordinates: s.g }), 'assembly'])).rows[0]; return { name: s.name, issues, postgis: r }; })) };
+    const out = [];
+    for (const s of shapes.slice(0, 50)) {
+      const issues = C.validateBoundary(s.g, { parent, toleranceM2: 400 }), bad = issues.some(i => i.level === 'error');
+      const postgis = bad ? null : (await c.query('select st_isvalid(g) as valid, st_area(g::geography) / 1e6 as km2, array(select number from geo.electoral_unit u where level = $2 and st_intersects(u.geom, g)) as seats from (select st_setsrid(st_geomfromgeojson($1), 4326) as g) x', [JSON.stringify({ type: 'MultiPolygon', coordinates: s.g }), 'assembly'])).rows[0];
+      out.push({ name: s.name, issues, postgis });
+    }
+    return { shapes: out };
   }));
 
   const point = (k: number) => ({ type: 'number', minimum: -k, maximum: k });

@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import pg from 'pg';
+import { parse } from 'yaml';
 import * as C from '@kshetra/core';
 import { buildApp } from '../src/app.ts';
 import { asTenant, makePool } from '../src/db.ts';
@@ -10,17 +12,18 @@ import { seedGeography, seedTenant } from '../src/seed.ts';
 
 // Needs a PostGIS server and a role that may create databases. The suite makes its own database and drops it.
 const ADMIN = process.env.TEST_DATABASE_URL ?? 'postgres://postgres@localhost:5432/postgres', NAME = `kshetra_test_${process.pid}_${Date.now().toString(36)}`, url = (() => { const u = new URL(ADMIN); u.pathname = `/${NAME}`; return u.href; })();
-let pool: pg.Pool, app: Awaited<ReturnType<typeof buildApp>>, A = '', B = ''; const SEAT = 'AP-160', PW = 'a-test-password', geo = seatGeo(SEAT), tok: Record<string, string> = {};
+const LOGIN = `kshetra_login_${process.pid}`; let pool: pg.Pool, limited: pg.Pool, app: Awaited<ReturnType<typeof buildApp>>, A = '', B = ''; const SEAT = 'AP-160', PW = 'a-test-password', geo = seatGeo(SEAT), tok: Record<string, string> = {};
 const admin = async (q: string) => { const c = new pg.Client(ADMIN); await c.connect(); await c.query(q); await c.end(); };
 
 beforeAll(async () => {
   await admin(`create database ${NAME}`); await migrate(url, () => {}); await migrate(url, () => { throw new Error('migrations ran twice'); });
   const c = new pg.Client(url); await c.connect(); await seedGeography(c, SEAT, false);
   A = (await seedTenant(c, { slug: 'a', name: 'A', seat: SEAT, password: PW, domain: 'a.example' }))!; B = (await seedTenant(c, { slug: 'b', name: 'B', seat: SEAT, password: PW, domain: 'b.example', campaign: false }))!; await c.end();
-  pool = makePool(url); app = await buildApp({ pool, secret: 'x'.repeat(40), loginsPerMinute: 100 });
+  // The API connects the way production should: a login that owns nothing and only belongs to kshetra_app.
+  await admin(`create role ${LOGIN} login password 'x' in role kshetra_app`); const as = new URL(url); as.username = LOGIN; as.password = 'x'; pool = makePool(url); limited = makePool(as.href); app = await buildApp({ pool: limited, secret: 'x'.repeat(40), loginsPerMinute: 100 });
   for (const e of ['manager@a.example', 'state@a.example', 'analyst@a.example', 'coordinator0@a.example', 'coordinator1@a.example', 'anitha@a.example', 'bhaskar@a.example', 'manager@b.example']) { const r = await app.inject({ method: 'POST', url: '/v1/login', payload: { email: e, password: PW } }); expect(r.statusCode, `${e}: ${r.body}`).toBe(200); tok[e.replace('.example', '')] = r.json().token; }
 });
-afterAll(async () => { await app?.close(); await pool?.end(); await admin(`drop database if exists ${NAME} with (force)`); });
+afterAll(async () => { await app?.close(); await pool?.end(); await limited?.end(); await admin(`drop database if exists ${NAME} with (force)`); await admin(`drop role if exists ${LOGIN}`); });
 
 const call = async (who: string, method: 'GET' | 'POST', path: string, payload?: object) => { const r = await app.inject({ method, url: path, payload, headers: { authorization: `Bearer ${tok[who]}` } }); return { status: r.statusCode, body: r.headers['content-type']?.toString().includes('json') ? r.json() : r.rawPayload } as { status: number; body: any }; };
 const op = (actor: string, p: C.Payload, at = Date.now()): C.Op => ({ ...p, id: randomUUID(), device: 'test', actor, at }) as C.Op;
@@ -125,4 +128,13 @@ describe('analysis', () => {
   it('rejects impossible counts in the database', async () => { await expect(pool.query('update app.booth_result set votes = \'{9999,0,0,0,0}\' where booth = 6')).rejects.toThrow(/check constraint/); });
   it('runs a scenario', async () => { const r = (await call('analyst@a', 'POST', '/v1/scenario', { poll: 'poll-3', swing: [5, -5, 0], turnout: { all: 2 } })).body.areas[0]; expect(r.after.share[0]).toBeGreaterThan(r.before.share[0]); expect(r.after.turnout).toBeGreaterThan(r.before.turnout); expect((await call('analyst@a', 'POST', '/v1/scenario', { poll: 'poll-3', swing: [500, 0, 0] })).status).toBe(400); });
   it('suggests tomorrow\'s work that the server then accepts', async () => { const s = (await call('coordinator0@a', 'GET', '/v1/plan')).body.suggestions; expect(s.length).toBeGreaterThan(0); expect((await send('coordinator0@a', s.map((data: C.Assignment) => op('u-co0', { type: 'assignment.create', data })))).rejected).toEqual([]); });
+});
+
+it('survives the loss of its database connections', async () => {
+  await admin(`select pg_terminate_backend(pid) from pg_stat_activity where datname = '${NAME}'`); await expect.poll(async () => (await app.inject('/readyz')).statusCode, { timeout: 5000 }).toBe(200);
+});
+
+it('documents every route and no others', () => {
+  const doc = parse(readFileSync(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8')), want = Object.entries<object>(doc.paths).flatMap(([p, ms]) => Object.keys(ms).map(m => `${m.toUpperCase()} ${p.replace(/\{(\w+)\}/g, ':$1')}`));
+  expect((app as unknown as { paths: string[] }).paths.sort()).toEqual(want.sort());
 });

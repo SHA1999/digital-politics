@@ -1,0 +1,27 @@
+# docker compose up --build   then open http://localhost:8000
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    environment: { POSTGRES_DB: kshetra, POSTGRES_USER: kshetra, POSTGRES_PASSWORD: "${DB_PASSWORD:?copy .env.example to .env and fill it in}" }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kshetra"], interval: 5s, retries: 20 }
+    restart: unless-stopped
+  setup:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    command: sh -c "npm run migrate -w @kshetra/api && npm run seed -w @kshetra/api"
+    environment: { DATABASE_URL: "postgres://kshetra:${DB_PASSWORD}@db:5432/kshetra", SEED_PASSWORD: "${SEED_PASSWORD:-}" }
+    depends_on: { db: { condition: service_healthy } }
+  api:
+    build: { context: ., dockerfile: deploy/api.Dockerfile }
+    environment: { DATABASE_URL: "postgres://kshetra:${DB_PASSWORD}@db:5432/kshetra", JWT_SECRET: "${JWT_SECRET:?copy .env.example to .env and fill it in}", CORS_ORIGINS: "", TRUST_PROXY: "1" }
+    depends_on: { setup: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/readyz"], interval: 15s }
+    restart: unless-stopped
+  web:
+    build: { context: ., dockerfile: deploy/web.Dockerfile }
+    environment: { SITE_ADDRESS: "${SITE_ADDRESS:-:80}" }
+    ports: ["${HTTP_PORT:-8000}:80", "${HTTPS_PORT:-8443}:443"]
+    volumes: [caddy:/data]
+    depends_on: [api]
+    restart: unless-stopped
+volumes: { db: {}, caddy: {} }
