@@ -2,7 +2,7 @@
 import maplibregl, { type GeoJSONSource, type LayerSpecification, type Map as GLMap } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import * as C from '@kshetra/core';
-import { BASE, loadBuildings, padBox, type Geo } from '../data.ts';
+import { BASE, loadBuildings, packedTile, PACKED, padBox, type Geo } from '../data.ts';
 
 export type Base = 'sat' | 'street' | 'hd' | 'osm';
 export type Level = 'mandal' | 'village' | 'ward' | 'booth';
@@ -27,8 +27,9 @@ export class Engine {
   private live = new Set<number>(); private assigned: number[] = []; private inset = { top: 0, bottom: 0, left: 0, right: 0 };
 
   constructor(el: HTMLElement, private geo: Geo) {
+    if (PACKED) maplibregl.addProtocol('pack', r => packedTile(r.url));
     const t = geo.tiles, abs = new URL(`${BASE}/data/`, document.baseURI).href, box = (z: number): C.BBox => { const [a, b, c, d] = t[z], n = 2 ** z, lat = (y: number) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI; return [(a / n) * 360 - 180 + 1e-6, lat(d + 1) + 1e-6, ((b + 1) / n) * 360 - 180 - 1e-6, lat(c) - 1e-6]; };
-    const dem = { type: 'raster-dem' as const, tiles: [`${abs}dem/{z}/{x}/{y}.png`], tileSize: 256, minzoom: 8, maxzoom: 12, encoding: 'terrarium' as const, bounds: box(12) };
+    const dem = { type: 'raster-dem' as const, tiles: [PACKED ? 'pack://dem/{z}/{x}/{y}' : `${abs}dem/{z}/{x}/{y}.png`], tileSize: 256, minzoom: 8, maxzoom: 12, encoding: 'terrarium' as const, bounds: box(12) };
     const outer: C.Ring = [[60, 0], [100, 0], [100, 40], [60, 40], [60, 0]];
     const roadW = (k: number) => ['interpolate', ['exponential', 1.6], ['zoom'], 9, ['match', ['get', 'c'], 0, 1.1 * k, 1, 0.9 * k, 2, 0.7 * k, 0.2 * k], 14, ['match', ['get', 'c'], 0, 5 * k, 1, 4.4 * k, 2, 3.6 * k, 3, 2.8 * k, 1.7 * k], 18, ['match', ['get', 'c'], 0, 26 * k, 1, 22 * k, 2, 18 * k, 3, 15 * k, 9 * k]] as any;
     const covW = ['interpolate', ['linear'], ['zoom'], 9, 1.3, 12, 2.4, 14, 4, 16, 8, 18, 14] as any, asgW = (k: number) => ['interpolate', ['linear'], ['zoom'], 9, 2.6 * k, 12, 3.6 * k, 14, 5 * k, 16, 9 * k, 18, 15 * k] as any;
@@ -78,7 +79,7 @@ export class Engine {
       container: el, attributionControl: false, maxPitch: 78, minZoom: 5, maxZoom: 19.4, canvasContextAttributes: { antialias: devicePixelRatio < 2 }, fadeDuration: 0, pitchWithRotate: true,
       bounds: B.ac.bbox, fitBoundsOptions: { padding: 30 },
       style: { version: 8, sources: {
-        sat: { type: 'raster', tiles: [`${abs}sat/{z}/{x}/{y}.webp`], tileSize: 512, minzoom: 7, maxzoom: 13, bounds: box(13), attribution: 'Contains modified Copernicus Sentinel data 2026' }, dem, hill: { ...dem },
+        sat: { type: 'raster', tiles: [PACKED ? 'pack://sat/{z}/{x}/{y}' : `${abs}sat/{z}/{x}/{y}.webp`], tileSize: 512, minzoom: 7, maxzoom: 13, bounds: box(13), attribution: 'Contains modified Copernicus Sentinel data 2026' }, dem, hill: { ...dem },
         hd: { type: 'raster', tiles: [HD], tileSize: 256, maxzoom: 18, attribution: 'Imagery: Esri, Maxar, Earthstar Geographics' }, osm: { type: 'raster', tiles: [OSM], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' },
         water: gj(FC(geo.ctx.water.map((w): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry: w.k === 'p' ? { type: 'MultiPolygon', coordinates: C.decodePoly(w.g) } : { type: 'LineString', coordinates: C.decodeLine(w.g) } })))),
         rail: gj(FC(geo.ctx.rail.map(g => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: C.decodeLine(g) } })))),

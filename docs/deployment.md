@@ -8,6 +8,8 @@ The demo is static files. Build it and put `apps/web/dist` on any static host ov
 npm ci && npm run build
 ```
 
+If the host limits the number of files, `npm run build:packed -w @kshetra/web` makes `apps/web/dist-packed` with about 50 files. That version has no offline install.
+
 ## Full system with Docker
 
 1. Create the settings file and fill in the two secrets, using the commands inside it.

@@ -64,3 +64,4 @@ input:not([type=range]):not([type=checkbox]),select,textarea{width:100%;min-heig
 .dock{left:8px;right:8px;bottom:calc(61px + var(--h) + 8px + env(safe-area-inset-bottom));padding:6px 10px 8px}.days button{height:40px}.days i{max-height:18px}.time{gap:8px}.time output{font-size:20px;width:52px}.time .btn{width:42px;height:42px}.time .tabs button{padding:6px}.sheet-2 .dock{display:none}.maplibregl-ctrl-bottom-left{bottom:var(--h)!important}.v-replay .maplibregl-ctrl-bottom-left{display:none}.splash .pattu{display:block}.toast{bottom:calc(76px + env(safe-area-inset-bottom))}h2{font-size:24px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}

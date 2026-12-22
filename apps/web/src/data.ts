@@ -1,7 +1,18 @@
 import { buildNet, decodeLine, decodePoly, type Boundaries, type BBox, type MultiPoly, type Net, type StateSeat, type StreetFile } from '@kshetra/core';
 
+import { packName } from './packs.ts';
+
 export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '') || '.';
 const get = async <T,>(f: string): Promise<T> => { const r = await fetch(`${BASE}/data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.json(); };
+
+export const PACKED = import.meta.env.VITE_PACKED === '1';
+const packs = new Map<string, Promise<Record<string, any>>>();
+const pack = (n: string) => { let p = packs.get(n); if (!p) { packs.set(n, (p = get<Record<string, any>>(`p/${n}.json`))); p.catch(() => packs.delete(n)); } return p; };
+/** Tile bytes from a packed build. The URL looks like pack://sat/13/5861/3758. */
+export async function packedTile(url: string): Promise<{ data: ArrayBuffer }> {
+  const [kind, z, x, y] = url.slice(7).split('/'), t = (await pack(packName(kind as 'sat', +z, +x)))[`${z}/${x}/${y}`]; if (!t) throw new Error(`no tile ${url}`);
+  return { data: Uint8Array.from(atob(t), c => c.charCodeAt(0)).buffer };
+}
 
 export interface Geo { B: Boundaries; net: Net; houses: number[]; seats: StateSeat[]; ctx: { water: { n: string | null; k: 'p' | 'l'; g: any }[]; rail: string[] }; tiles: Record<string, [number, number, number, number]>; poly: { mandal: MultiPoly[]; village: MultiPoly[]; ward: MultiPoly[]; booth: MultiPoly[]; ac: MultiPoly }; streetsOf: number[][] }
 export async function loadGeo(step: (f: number) => void): Promise<Geo> {
@@ -18,7 +29,7 @@ const cache = new Map<number, Promise<GeoJSON.Feature[]>>();
 export function loadBuildings(v: number): Promise<GeoJSON.Feature[]> {
   let p = cache.get(v);
   if (!p) {
-    p = get<Buildings>(`b/${v}.json`).then(d => d.g.map((g, i) => {
+    p = (PACKED ? pack(packName('b', 0, v)).then(x => x[v] as Buildings) : get<Buildings>(`b/${v}.json`)).then(d => d.g.map((g, i) => {
       const r = decodeLine(g, 6); r.push(r[0]);
       return { type: 'Feature', id: v * 100000 + i, properties: { h: `${d.s[i]}:${d.q[i]}`, s: d.s[i], a: d.a[i], z: Math.round((3 + Math.min(7, Math.sqrt(d.a[i]) / 4) + ((i * 7919) % 10) / 8) * 10) / 10 }, geometry: { type: 'Polygon', coordinates: [r] } } as GeoJSON.Feature;
     }));
