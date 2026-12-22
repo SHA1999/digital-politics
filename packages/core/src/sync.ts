@@ -63,13 +63,13 @@ export const GENESIS = '0'.repeat(64);
 const body = (e: Omit<AuditEntry, 'hash'>) => [e.n, e.at, e.actor, e.action, e.target, e.prev].join('|');
 /** Appends to a hash chain: editing or deleting any earlier entry breaks every later hash. */
 export function appendAudit(log: AuditEntry[], e: Pick<AuditEntry, 'at' | 'actor' | 'action' | 'target'>): AuditEntry {
-  const last = log[log.length - 1], x = { n: log.length + 1, at: e.at, actor: e.actor, action: e.action, target: e.target, prev: last?.hash ?? GENESIS };
+  const last = log[log.length - 1], x = { n: (last?.n ?? 0) + 1, at: e.at, actor: e.actor, action: e.action, target: e.target, prev: last?.hash ?? GENESIS };
   const row = { ...x, hash: sha256(body(x)) }; log.push(row); return row;
 }
-/** Index of the first broken entry, or -1 when the chain is intact. */
-export function verifyAudit(log: AuditEntry[]): number {
-  let prev = GENESIS;
-  for (let i = 0; i < log.length; i++) { const { hash, ...x } = log[i]; if (x.n !== i + 1 || x.prev !== prev || sha256(body(x)) !== hash) return i; prev = hash; }
+/** Index of the first broken entry, or -1 when the chain is intact. Pass whole = false to check only the newest part of a longer log. */
+export function verifyAudit(log: AuditEntry[], whole = true): number {
+  if (!log.length) return -1; const first = whole ? 1 : log[0].n; let prev = whole ? GENESIS : log[0].prev;
+  for (let i = 0; i < log.length; i++) { const { hash, ...x } = log[i]; if (x.n !== first + i || x.prev !== prev || sha256(body(x)) !== hash) return i; prev = hash; }
   return -1;
 }
 export function auditTarget(op: Op): string {
