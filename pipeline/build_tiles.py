@@ -53,7 +53,7 @@ img = acc / np.maximum(wsum, 1e-6)
 img = np.clip(img, 0, 255) / 255; lum = img.mean(0, keepdims=True); img = lum + (img - lum) * .88; img = np.clip(img ** .92, 0, 1)
 im = Image.fromarray((img * 255).astype(np.uint8).transpose(1, 2, 0))
 tot = cnt = 0
-for z in range(9, Z + 1):
+for z in range(7, Z + 1):
     f = 2 ** (Z - z); xa, xb, ya, yb = trange(z)
     base = Image.new("RGB", (S * (xb - xa + 1), S * (yb - ya + 1)), (96, 74, 58))
     sm = im.resize((W // f, H // f), Image.LANCZOS) if f > 1 else im
@@ -69,4 +69,4 @@ def dem(t):
     os.makedirs(f"{OUT}/dem/{z}/{x}", exist_ok=True); f = f"{OUT}/dem/{z}/{x}/{y}.png"; Image.fromarray(p).save(f, optimize=True); return os.path.getsize(f)
 js = [(z, x, y) for z in range(8, 13) for q in [trange(z)] for x in range(q[0], q[1] + 1) for y in range(q[2], q[3] + 1)]
 with cf.ThreadPoolExecutor(16) as ex: sz = list(ex.map(dem, js))
-print("dem", len(sz), "tiles", sum(sz) // 1024, "KB"); json.dump({str(z): trange(z) for z in range(8, 14)}, open(f"{OUT}/tiles.json", "w"))
+print("dem", len(sz), "tiles", sum(sz) // 1024, "KB"); json.dump({str(z): trange(z) for z in range(7, 14)}, open(f"{OUT}/tiles.json", "w"))

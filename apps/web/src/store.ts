@@ -1,8 +1,8 @@
 import { create } from 'zustand';
 import * as C from '@kshetra/core';
 import { loadGeo, type Geo } from './data.ts';
-import { allOps, clearOps, dropOp, putOp } from './offline.ts';
-import { api, API_URL } from './api.ts';
+import { allOps, clearOps, dropBoot, dropOp, keepBoot, lastBoot, putOp } from './offline.ts';
+import { api, API_URL, HttpError, type Boot } from './api.ts';
 
 export type View = 'map' | 'replay' | 'team' | 'elections' | 'plan' | 'command' | 'field';
 export const VIEWS: View[] = ['map', 'replay', 'team', 'plan', 'elections', 'command', 'field'];
@@ -73,7 +73,9 @@ export async function boot() {
     Object.assign(D, { today: C.istDate(Date.now()), shared: C.emptyShared(), cov: C.emptyCoverage(), daily: [], weave: [], hits: new Map(), audit: [], days: [] });
     let done = 0; const { B, net, houses, seats } = D.geo;
     if (API_URL) {
-      const b = await api.bootstrap(); D.members = b.members; D.polls = b.polls; D.audit = b.audit; D.today = b.today;
+      let b: Boot;
+      try { b = await api.bootstrap(); await keepBoot(b); } catch (e) { if (e instanceof HttpError && e.status === 401) return set({ phase: 'login' }); const old = e instanceof HttpError ? undefined : await lastBoot<Boot>(); if (!old) throw e; b = old; }
+      api.cursor = b.cursor; D.members = b.members; D.polls = b.polls; D.audit = b.audit; D.today = b.today;
       for (const a of b.assignments) D.shared.assignments[a.id] = a; for (const v of b.visits) D.shared.visits[v.id] = v; for (const t of b.tracks) D.shared.tracks[t.id] = t; for (const o of b.boundaries) C.applyOp(D.shared, o);
       set({ me: b.me });
     } else {
@@ -85,7 +87,8 @@ export async function boot() {
       seedAudit(); const m = read('me'); if (m && D.members.some(x => x.id === m)) set({ me: m });
     }
     D.perf = C.seedSeats(seats);
-    const rows = await allOps(), queue: C.Op[] = [];
+    // On a shared phone, another person's unsent work stays stored until they sign in.
+    const rows = (await allOps()).filter(r => !API_URL || r.op.actor === get().me), queue: C.Op[] = [];
     for (const r of rows.sort((a, b) => a.op.at - b.op.at)) { if (r.sent) { if (!API_URL && C.applyOp(D.shared, r.op)) audit(r.op); } else { C.applyOp(D.shared, r.op); queue.push(r.op); } }
     for (let i = -C.DAYS + 1; i <= 0; i++) {
       const date = C.addDays(D.today, i); D.days.push(date);
@@ -129,8 +132,10 @@ export async function flush() {
       if (r.rejected.length) { set({ syncing: false }); return void boot(); }
     } else for (const op of queue) { audit(op); await putOp(op, 1); }
     const sent = new Set(queue.map(o => o.id)); set({ queue: get().queue.filter(o => !sent.has(o.id)), syncing: false, rev: get().rev + 1 });
-  } catch { set({ syncing: false }); setTimeout(flush, 15000); }
+  } catch (e) { set({ syncing: false }); if (e instanceof HttpError && e.status === 401) set({ phase: 'login' }); else setTimeout(flush, 15000); }
 }
 export const setOnline = (online: boolean) => { set({ online }); if (online) flush(); };
 addEventListener('online', () => setOnline(true)); addEventListener('offline', () => setOnline(false));
+/** Unsent work stays on the device and goes out when the same person signs in again. */
+export async function signOut() { api.token = ''; await dropBoot(); location.reload(); }
 export async function resetDemo() { await clearOps(); location.reload(); }

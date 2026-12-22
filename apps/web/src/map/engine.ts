@@ -78,7 +78,7 @@ export class Engine {
       container: el, attributionControl: false, maxPitch: 78, minZoom: 5, maxZoom: 19.4, canvasContextAttributes: { antialias: devicePixelRatio < 2 }, fadeDuration: 0, pitchWithRotate: true,
       bounds: B.ac.bbox, fitBoundsOptions: { padding: 30 },
       style: { version: 8, sources: {
-        sat: { type: 'raster', tiles: [`${abs}sat/{z}/{x}/{y}.webp`], tileSize: 512, minzoom: 9, maxzoom: 13, bounds: box(13), attribution: 'Contains modified Copernicus Sentinel data 2026' }, dem, hill: { ...dem },
+        sat: { type: 'raster', tiles: [`${abs}sat/{z}/{x}/{y}.webp`], tileSize: 512, minzoom: 7, maxzoom: 13, bounds: box(13), attribution: 'Contains modified Copernicus Sentinel data 2026' }, dem, hill: { ...dem },
         hd: { type: 'raster', tiles: [HD], tileSize: 256, maxzoom: 18, attribution: 'Imagery: Esri, Maxar, Earthstar Geographics' }, osm: { type: 'raster', tiles: [OSM], tileSize: 256, maxzoom: 19, attribution: '© OpenStreetMap contributors' },
         water: gj(FC(geo.ctx.water.map((w): GeoJSON.Feature => ({ type: 'Feature', properties: {}, geometry: w.k === 'p' ? { type: 'MultiPolygon', coordinates: C.decodePoly(w.g) } : { type: 'LineString', coordinates: C.decodeLine(w.g) } })))),
         rail: gj(FC(geo.ctx.rail.map(g => ({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: C.decodeLine(g) } })))),
@@ -89,7 +89,11 @@ export class Engine {
       }, layers, sky: { 'sky-color': '#7fb2d6', 'horizon-color': '#f3dcc6', 'fog-color': '#e8d2c0', 'fog-ground-blend': 0.85, 'horizon-fog-blend': 0.6, 'sky-horizon-blend': 0.6, 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 5, 0, 9, 0.4] as any } },
     });
     this.map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+    // Small screens: show the credits, then fold them to the (i) button.
+    if (innerWidth < 860) setTimeout(() => el.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show'), 6000);
     this.map.touchZoomRotate.enableRotation();
+    // MapLibre keeps the ground height it knew when a move began. If terrain tiles arrive later, the camera ends up inside a hill.
+    this.map.on('moveend', () => { if (this.map.getTerrain()) { (this.map as unknown as { _elevationFreeze: boolean })._elevationFreeze = false; this.map.triggerRepaint(); } });
     this.map.on('error', e => { const id = (e as any).sourceId; if (id === 'hd' || id === 'osm') this.onTileError(); else console.warn(e.error?.message ?? e); });
     this.ready = new Promise(res => this.map.once('load', () => { this.apply(); this.wire(); this.makeLabels(); res(); }));
   }
@@ -124,10 +128,12 @@ export class Engine {
   setInset(i: Partial<typeof this.inset>) { this.inset = { ...this.inset, ...i }; }
 
   // ---- camera ----
-  private pad(): maplibregl.PaddingOptions { const i = this.inset, h = this.map.getContainer().clientHeight, w = this.map.getContainer().clientWidth, m = Math.min(26, w * 0.05); return { top: i.top + m, bottom: Math.min(i.bottom + m, h * 0.62), left: i.left + m, right: Math.min(i.right + m, w * 0.6) }; }
+  private pad(): maplibregl.PaddingOptions { const i = this.inset, h = this.map.getContainer().clientHeight, w = this.map.getContainer().clientWidth, m = Math.min(26, w * 0.05); return { top: i.top + m, bottom: Math.min(i.bottom + m, h * 0.68), left: i.left + m, right: Math.min(i.right + m, w * 0.6) }; }
   fit(b: C.BBox, pitch = 50, bearing = -14, maxZoom = 17.2) { this.map.resize(); this.map.fitBounds(padBox(b, 0.02), { padding: this.pad(), pitch, bearing, maxZoom, duration: reduced() ? 0 : 1500 }); }
-  fly(p: C.LL, zoom = 17.4, pitch = 62) { this.map.easeTo({ center: p, zoom, pitch, padding: this.pad(), duration: reduced() ? 0 : 1200 }); }
-  home() { this.fit(this.geo.B.ac.bbox, 52, -14); }
+  fly(p: C.LL, zoom = 17.4, pitch = 62) { const q = this.pad() as Required<maplibregl.PaddingOptions>; this.map.easeTo({ center: p, zoom, pitch, offset: [(q.left - q.right) / 2, (q.top - q.bottom) / 2], duration: reduced() ? 0 : 1200 }); }
+  /** Pans only when the point has left the part of the map that panels do not cover. */
+  keepInView(p: C.LL) { if (this.map.isMoving()) return; const a = this.map.project(p), q = this.pad() as Required<maplibregl.PaddingOptions>, el = this.map.getContainer(); if (a.x < q.left || a.y < q.top || a.x > el.clientWidth - q.right || a.y > el.clientHeight - q.bottom) this.fly(p, Math.max(15.4, this.map.getZoom()), this.map.getPitch()); }
+  home() { const phone = innerWidth < 860; this.fit(this.geo.B.ac.bbox, phone ? 40 : 52, phone ? 0 : -14); }
   tilt() { this.map.easeTo({ pitch: this.map.getPitch() > 20 ? 0 : 60, duration: 600 }); }
   north() { this.map.easeTo({ bearing: 0, duration: 500 }); }
 
