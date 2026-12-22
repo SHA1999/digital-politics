@@ -1,0 +1,23 @@
+{
+  "name": "kshetra",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @kshetra/web",
+    "dev:api": "npm run dev -w @kshetra/api",
+    "build": "npm run typecheck && npm run build -w @kshetra/web",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p apps/api --noEmit && tsc -p apps/web --noEmit",
+    "test": "vitest run --project core",
+    "test:api": "vitest run --project api",
+    "test:e2e": "npm run e2e -w @kshetra/web --"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "typescript": "^5",
+    "vitest": "^3"
+  }
+}
