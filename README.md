@@ -22,8 +22,8 @@ For the full system with PostgreSQL, PostGIS and sign-in, see [docs/deployment.m
 
 | Module | What you can do |
 |---|---|
-| Map | Drill from state to house. 3D terrain, 81,789 3D buildings, satellite and street styles. Administrative and electoral layers switch separately. Edit, draw, import (GeoJSON, KML, WKT), check and publish boundaries |
-| Replay | Play back any of 14 days of walking, auto and car campaigns on a timeline. Distance, unique streets, repeats and missed areas. House visits are counted separately and never inferred from GPS |
+| Map | Drill from state to house. 81,789 buildings with lit windows, sun shadows, trees and 3D terrain, at day, sunset or night. Satellite and clean street styles. Administrative and electoral layers switch separately. Edit, draw, import (GeoJSON, KML, WKT), check and publish boundaries |
+| Replay | Play back any of 14 days of walking, auto and car campaigns on a timeline, or ride along behind the vehicle with live speed and distance. Distance, unique streets, repeats and missed areas. House visits are counted separately and never inferred from GPS |
 | Team | Territories, assignments by booth and street, status, and an activity history that shows tampering |
 | Plan | Missed streets, repeats, homes not visited and unfinished work. Compare days. Get suggested work for tomorrow and assign it |
 | Elections | Turnout, vote share, margin and leader by mandal, village, ward or booth across three polls, with an interactive what-if |

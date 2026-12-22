@@ -32,6 +32,10 @@ describe('coverage engine', () => {
     const hit = [...found].filter(e => truth.has(e));
     expect(km(hit) / km(truth)).toBeGreaterThan(0.9); expect(km(hit) / km(found)).toBeGreaterThan(0.9);
   });
+  it('draws the route on street centre lines, in time order', () => {
+    const p = C.displayPath(net, fixes, 'walk'); expect(p.length).toBeGreaterThan(fixes.length * 0.9); expect(p.every((q, i) => !i || q[2] >= p[i - 1][2])).toBe(true);
+    const near = p.filter(q => route.some(s => net.line[s.e].some((c, i, l) => i > 0 && C.haversine(l[i - 1], q) + C.haversine(q, c) - C.haversine(l[i - 1], c) < 1.5))); expect(near.length / p.length).toBeGreaterThan(0.9);
+  });
   it('measures distance within 10% despite jitter and wild jumps', () => { const d = route.reduce((a, s) => a + net.len[s.e], 0); expect(Math.abs(C.travelled(fixes, 'walk') - d) / d).toBeLessThan(0.1); });
   it('walking the route again adds passes, not coverage', () => {
     const c2 = C.computeCoverage(net, [track, { ...track, id: 't2', date: '2026-01-02' }]), a = C.summarise(net, cov), b = C.summarise(net, c2);

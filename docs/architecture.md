@@ -58,3 +58,14 @@ What needs building first:
 - A recording in progress is saved on the phone every few fixes and offered again after a restart.
 - Everyone signs in with a password. There is no OTP, password reset or user management screen yet.
 - Unsent changes on a shared phone stay there until the same person signs in again.
+
+## How the 3D scene is drawn
+
+`apps/web/src/map/engine.ts` owns the MapLibre map: ground, roads, borders, camera and clicks. `scene.ts` is one MapLibre custom layer that uses three.js in the same WebGL context, so there is a single canvas and a shared depth buffer.
+
+- **Buildings** are merged into blocks of about 420 m and dropped when out of view. Windows, doors and night lights are computed in the shader. A small texture holds each building's visit colour, so a new visit changes four bytes and no geometry.
+- **Shadows** redraw the building mesh flattened along the sun's direction. This needs no shadow map and follows the time of day.
+- **Trails** store the time at every point. Replay changes one number per frame.
+- **Columns** in Elections, Plan and State read their heights from a texture and glide between values.
+- `light.ts` holds the three times of day. They also decide whether panels are light or dark.
+- The scene starts lighter on phones and drops shadows, trees and sharpness if frames arrive slowly. Add `?q=high`, `?q=mid` or `?q=low` to the address to fix the level.

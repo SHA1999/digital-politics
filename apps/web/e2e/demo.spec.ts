@@ -40,3 +40,14 @@ test('shows every seat of both states and hides them from other roles', async ({
 test('keeps the map when the language changes', async ({ page }) => {
   const clean = await open(page); await button(page, 'తెలుగు').click(); await expect(crumbs(page)).toHaveText('160 ధర్మవరం'); await expect(page.locator('html')).toHaveAttribute('lang', 'te'); await expect(page.locator('.map canvas')).toBeVisible(); await mapIsDrawn(page); clean();
 });
+
+test('rides along with a campaign and shows its speed and distance', async ({ page }) => {
+  const clean = await open(page, 'replay'); await page.locator('.list button').filter({ hasText: 'Auto' }).first().click(); await expect(page.locator('.hud')).toContainText('km travelled'); await expect(page.locator('.app')).toHaveClass(/riding/); await button(page, 'Pause').click();
+  const off = await page.evaluate(() => { const e = (window as any).__map, id = e.scene.lead, p = e.pose(id), c = e.map.getCenter(); return { m: Math.hypot((p.at[0] - c.lng) * 107800, (p.at[1] - c.lat) * 110574), zoom: e.map.getZoom() }; }); expect(off.m).toBeLessThan(60); expect(off.zoom).toBeGreaterThan(18);
+  await button(page, 'Leave ride').click(); await expect(page.locator('.hud')).toHaveCount(0); await expect(page.locator('.panel')).toBeVisible(); clean();
+});
+
+test('changes the time of day and remembers it', async ({ page }) => {
+  const clean = await open(page); await button(page, 'Time of day').click(); await button(page, 'Day').click(); await expect(page.locator('html')).toHaveAttribute('data-light', 'day'); await button(page, 'Hide panel').click(); await expect(page.locator('.panel')).toBeHidden(); await button(page, 'Show panel').click(); await expect(page.locator('.panel')).toBeVisible();
+  await page.reload(); await ready(page); await expect(page.locator('html')).toHaveAttribute('data-light', 'day'); expect(await page.evaluate(() => (window as any).__map.scene.n)).toBeGreaterThanOrEqual(0); clean();
+});

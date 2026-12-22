@@ -9,12 +9,12 @@ import { CovLegend } from './MapView.tsx';
 
 type Lens = 'missed' | 'repeat' | 'visits' | 'open';
 export function PlanView({ eng }: { eng: Engine }) {
-  const { rev, me: id } = useApp(), { net, houses, B } = D.geo, [lens, setLens] = useState<Lens>('missed'), [tab, setTab] = useState<'now' | 'days' | 'next'>('now');
+  const { rev, me: id, light } = useApp(), { net, houses, B } = D.geo, [lens, setLens] = useState<Lens>('missed'), [tab, setTab] = useState<'now' | 'days' | 'next'>('now');
   const x = useMemo(() => { const ok = scope(), gaps = C.boothGaps(net, D.cov, houses, visitsList(), B.booths.length), g = gaps.filter(b => ok(b.booth)), s = C.summarise(net, D.cov, e => ok(net.booth[e])), open = assignments().filter(a => ok(a.booth) && a.status !== 'done' && a.date <= D.today); return { gaps, g, s, open, homes: g.reduce((a, b) => a + b.homes, 0), seen: g.reduce((a, b) => a + b.visited, 0) }; }, [rev, id]);
   useEffect(() => {
-    if (lens === 'visits') { const mx = Math.max(...x.g.map(b => b.homes - b.visited), 1), on = new Set(x.g.map(b => b.booth)); eng.choropleth('booth', x.gaps.map(b => { const n = on.has(b.booth) ? b.homes - b.visited : 0; return { c: ramp(n / mx), h: (n / mx) * 3800 }; })); eng.highlight([]); }
-    else { eng.choropleth(null); eng.setFlags({ booth: lens === 'open', buildings: false }); eng.setStreets(lens === 'repeat' ? 'coverage' : 'gaps', D.cov); eng.highlight(lens === 'open' ? x.open.flatMap(a => a.streets) : []); }
-  }, [eng, lens, x]);
+    if (lens === 'visits') { const mx = Math.max(...x.g.map(b => b.homes - b.visited), 1), on = new Set(x.g.map(b => b.booth)); eng.choropleth('booth', x.gaps.map(b => { const n = on.has(b.booth) ? b.homes - b.visited : 0; return { c: ramp(n / mx), h: (n / mx) * 6500 }; })); eng.highlight([]); }
+    else { eng.choropleth(null); eng.setFlags({ booth: lens === 'open', buildings: true }); eng.setStreets(lens === 'repeat' ? 'coverage' : 'gaps', D.cov); eng.highlight(lens === 'open' ? x.open.flatMap(a => a.streets) : []); }
+  }, [eng, lens, x, light]);
   const worst = [...x.g].sort((a, b) => (lens === 'visits' ? b.homes - b.visited - a.homes + a.visited : b.score - a.score)).slice(0, 12), repeats = useMemo(() => [...x.s.repeated].sort((a, b) => D.cov.street.get(b)!.passes - D.cov.street.get(a)!.passes).slice(0, 12), [x]);
   const card = (k: Lens, v: string, t: string) => <button type="button" className="kpi" aria-pressed={lens === k} onClick={() => setLens(k)}><b>{v}</b><span>{t}</span></button>;
   return <><Tabs label={T('Planning', 'ప్రణాళిక')} value={tab} set={setTab} items={[['now', T('What is left', 'మిగిలినవి')], ['days', T('Day by day', 'రోజువారీ')], ['next', T('Tomorrow', 'రేపు')]]} />
@@ -25,8 +25,9 @@ export function PlanView({ eng }: { eng: Engine }) {
         : <section><h3>{T('Biggest gaps by booth', 'బూత్ వారీగా పెద్ద లోటు')}</h3><ul className="list">{worst.map(b => <li key={b.booth}><button type="button" onClick={() => { setLens('missed'); select({ booth: b.booth }); }}><b>{T(`Booth ${b.booth + 1}`, `బూత్ ${b.booth + 1}`)}</b><span>{boothPlace(b.booth)}</span><em>{lens === 'visits' ? T(`${nf(b.homes - b.visited)} homes`, `${nf(b.homes - b.visited)} ఇళ్లు`) : T(`${b.missed.length} streets`, `${b.missed.length} వీధులు`)}</em></button></li>)}</ul></section>}</div>}
     {tab === 'days' && <Days />}{tab === 'next' && <Tomorrow eng={eng} gaps={x.gaps} />}</>;
 }
-export const RAMP = ['#f3e3ec', '#e3b9cf', '#cd86ac', '#b05086', '#8d2362', '#5f0b3d'];
-export const ramp = (f: number) => RAMP[Math.max(0, Math.min(5, Math.floor(f * 5.999)))];
+/** One hue, always moving away from the ground colour: brighter means more at dusk and night, deeper means more by day. */
+const RAMP = { day: ['#f6e3c0', '#f3c678', '#e6a135', '#c47a12', '#96540a', '#663404'], dark: ['#4b4250', '#75532f', '#a56d1c', '#d48b14', '#ffb020', '#ffdf94'] };
+export const ramp = (f: number) => RAMP[useApp.getState().light === 'day' ? 'day' : 'dark'][Math.max(0, Math.min(5, Math.floor(f * 5.999)))];
 
 /** Progress as woven cloth: one thread per village, one row per day. */
 function Days() {

@@ -15,5 +15,6 @@ Download first: LGD villages and sub-districts (GeoParquet) from india-geodata, 
 | 3. App bundle, with synthetic wards and booths | `build_geo.py work/villages.geojson work/mandals.geojson India_AC.shp ov/ out/` |
 | 4. Pick a clear satellite day | `pick_sentinel.py` |
 | 5. Satellite and terrain tiles | `build_tiles.py out/ preview.jpg` |
+| 6. Trees and landmark names for the 3D scene (also needs `places place`) | `build_scene.py ov/ out/` |
 
 `names_te.json` holds the Telugu names. Mandal codes, the constituency number and the bounding box are constants near the top of the scripts; change them for another seat.

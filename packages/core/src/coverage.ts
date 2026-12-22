@@ -179,3 +179,20 @@ export function summarise(net: Net, cov: Coverage, include: (e: number) => boole
   r.pct = r.totalKm ? r.coveredKm / r.totalKm : 0;
   return r;
 }
+
+/** The recorded route drawn on the street centre lines it was matched to, for display only. Distances never use this. */
+export function displayPath(net: Net, fixes: Fix[], mode: Mode): [number, number, number][] {
+  const out: [number, number, number][] = [], tol = TOLERANCE[mode]; let prev = -1;
+  const at = (e: number, m: number): LL => { const c = net.cum[e], l = net.line[e]; let i = 1; while (i < c.length - 1 && c[i] < m) i++; const k = c[i] > c[i - 1] ? (m - c[i - 1]) / (c[i] - c[i - 1]) : 0; return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * k, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * k]; };
+  for (const f of cleanFixes(fixes, mode)) {
+    const [x, y] = net.project(f), cx = Math.floor(x / CELL), cy = Math.floor(y / CELL); let best = -1, bs = Infinity, ba = 0;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const e of net.grid.get(KEY(cx + i, cy + j)) ?? []) { const s = snap(net, e, x, y), score = s.d - (e === prev ? 6 : 0); if (s.d <= tol && score < bs) { bs = score; best = e; ba = s.at; } }
+    const p = best < 0 ? ([f[0], f[1]] as LL) : at(best, ba), last = out[out.length - 1];
+    if (best >= 0 && prev >= 0 && best !== prev && last) { // turn at the shared corner instead of cutting across it
+      const node = [0, 1].map(k => net.ends[2 * best + k]).find(n => n === net.ends[2 * prev] || n === net.ends[2 * prev + 1]);
+      if (node !== undefined) { const l = net.line[best], c = net.ends[2 * best] === node ? l[0] : l[l.length - 1], a = haversine(last as unknown as LL, c), b = haversine(c, p); if (a + b > 1 && a + b < 160) out.push([c[0], c[1], last[2] + ((f[2] - last[2]) * a) / (a + b)]); }
+    }
+    out.push([p[0], p[1], f[2]]); prev = best;
+  }
+  return out;
+}

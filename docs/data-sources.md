@@ -36,7 +36,9 @@ The credits on the map must stay visible. ODbL also asks you to share improvemen
 - **Seat numbers.** DataMeet uses undivided Andhra Pradesh numbers. 1 to 119 are Telangana; Andhra Pradesh is the old number minus 119.
 - **State border.** Seven mandals near Polavaram moved to Andhra Pradesh in 2014. The seat outlines predate that.
 - **District names** in the state view are from 2008.
-- **Building heights** are estimated from footprint size.
+- **Building heights**, windows, wall colours and rooftop tanks are drawn from footprint size and a fixed random pattern. They do not show the real buildings.
+- **Trees** are illustrative. `pipeline/build_scene.py` scatters them where the satellite picture is green or beside mapped roads.
+- **Landmark names** (`places.json`) are real Overture places, mostly contributed by the public. Some may be out of date.
 - **Telugu place names** were transliterated for this project. A Telugu speaker should review them, and the interface text.
 
 ## Synthetic

@@ -24,6 +24,8 @@ export async function loadGeo(step: (f: number) => void): Promise<Geo> {
 }
 
 export interface Buildings { s: number[]; q: number[]; b: number[]; a: number[]; g: string[] }
+/** Mostly one or two storeys, as in small Andhra towns; larger plots go higher. */
+const storeys = (m2: number, r: number) => (m2 < 28 ? 1 : m2 < 70 ? (r < 58 ? 1 : 2) : m2 < 160 ? (r < 34 ? 1 : r < 84 ? 2 : 3) : m2 < 420 ? (r < 30 ? 2 : r < 74 ? 3 : 4) : r < 50 ? 2 : 3);
 const cache = new Map<number, Promise<GeoJSON.Feature[]>>();
 /** Footprints for one village. Heights are estimated from footprint size, because no source gives them. */
 export function loadBuildings(v: number): Promise<GeoJSON.Feature[]> {
@@ -31,10 +33,14 @@ export function loadBuildings(v: number): Promise<GeoJSON.Feature[]> {
   if (!p) {
     p = (PACKED ? pack(packName('b', 0, v)).then(x => x[v] as Buildings) : get<Buildings>(`b/${v}.json`)).then(d => d.g.map((g, i) => {
       const r = decodeLine(g, 6); r.push(r[0]);
-      return { type: 'Feature', id: v * 100000 + i, properties: { h: `${d.s[i]}:${d.q[i]}`, s: d.s[i], a: d.a[i], z: Math.round((3 + Math.min(7, Math.sqrt(d.a[i]) / 4) + ((i * 7919) % 10) / 8) * 10) / 10 }, geometry: { type: 'Polygon', coordinates: [r] } } as GeoJSON.Feature;
+      return { type: 'Feature', id: v * 100000 + i, properties: { h: `${d.s[i]}:${d.q[i]}`, s: d.s[i], a: d.a[i], z: storeys(d.a[i], (i * 7919) % 100) * 3.1 + 0.5 }, geometry: { type: 'Polygon', coordinates: [r] } } as GeoJSON.Feature;
     }));
     p.catch(() => cache.delete(v)); cache.set(v, p);
   }
   return p;
 }
+let trees: Promise<string[]> | undefined;
+/** Illustrative trees for one village; see pipeline/build_scene.py. */
+export const loadTrees = async (v: number) => { trees ??= get<string[]>('trees.json').catch(() => { trees = undefined; return []; }); const t = (await trees)[v]; return t ? decodeLine(t) : []; };
+export const loadPlaces = () => get<{ n: string; k: string; at: [number, number] }[]>('places.json').catch(() => []);
 export const padBox = (b: BBox, f = 0.08): BBox => { const x = (b[2] - b[0]) * f, y = (b[3] - b[1]) * f; return [b[0] - x, b[1] - y, b[2] + x, b[3] + y]; };

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as C from '@kshetra/core';
 import { D, dispatch, me, nameOf, scope, select, T, toast, useApp, visitsList, type Sel } from '../store.ts';
 import { DEFAULT_LAYERS, type Engine, type LayerFlags, type StreetMode } from '../map/engine.ts';
-import { Bar, Btn, Icon, nf, Paged, pct, Stat, Syn, Tabs, Toggle } from '../ui.tsx';
+import { Bar, Btn, Icon, nf, Paged, pct, Ring, Stat, Syn, Tabs, Toggle } from '../ui.tsx';
 
 type Unit = { layer: 'mandal' | 'village' | 'ward' | 'booth' | 'ac'; i: number; name: string; g: C.MultiPoly };
 export function currentUnit(s: Sel): Unit {
@@ -23,14 +23,14 @@ export function MapView({ eng }: { eng: Engine }) {
   return <><Tabs label={T('Map tools', 'మ్యాప్ పనులు')} value={tab} set={setTab} items={[['explore', T('Explore', 'అన్వేషణ')], ['layers', T('Layers', 'పొరలు')], ['edit', T('Boundaries', 'సరిహద్దులు')]]} />
     {tab === 'explore' && <Explore />}
     {tab === 'layers' && <div className="stack">
-      <section><h3>{T('Administrative boundaries', 'పరిపాలనా సరిహద్దులు')}</h3><Toggle on={flags.mandal} set={f('mandal')} swatch="#6d1145">{T('Mandals (LGD)', 'మండలాలు (LGD)')}</Toggle><Toggle on={flags.village} set={f('village')} swatch="#93627c">{T('Villages (LGD)', 'గ్రామాలు (LGD)')}</Toggle></section>
-      <section><h3>{T('Electoral boundaries', 'ఎన్నికల సరిహద్దులు')}</h3><Toggle on={flags.ac} set={f('ac')} swatch="#f2b84b">{T('Assembly constituency 160', 'శాసనసభ నియోజకవర్గం 160')}</Toggle><Toggle on={flags.ward} set={f('ward')} swatch="#e06cb0">{T('Municipal wards', 'మున్సిపల్ వార్డులు')} <Syn>{T('synthetic', 'నమూనా')}</Syn></Toggle><Toggle on={flags.booth} set={f('booth')} swatch="#c98500">{T('Booth areas', 'బూత్ ప్రాంతాలు')} <Syn>{T('synthetic', 'నమూనా')}</Syn></Toggle><Toggle on={flags.datameet} set={f('datameet')} swatch="#ffe14d">{T('DataMeet outline, for comparison', 'పోలిక కోసం DataMeet సరిహద్దు')}</Toggle></section>
+      <section><h3>{T('Administrative boundaries', 'పరిపాలనా సరిహద్దులు')}</h3><Toggle on={flags.mandal} set={f('mandal')} swatch="#ffe3c2">{T('Mandals (LGD)', 'మండలాలు (LGD)')}</Toggle><Toggle on={flags.village} set={f('village')} swatch="#c9b9a8">{T('Villages (LGD)', 'గ్రామాలు (LGD)')}</Toggle></section>
+      <section><h3>{T('Electoral boundaries', 'ఎన్నికల సరిహద్దులు')}</h3><Toggle on={flags.ac} set={f('ac')} swatch="#f2b84b">{T('Assembly constituency 160', 'శాసనసభ నియోజకవర్గం 160')}</Toggle><Toggle on={flags.ward} set={f('ward')} swatch="#9fd0ff">{T('Municipal wards', 'మున్సిపల్ వార్డులు')} <Syn>{T('synthetic', 'నమూనా')}</Syn></Toggle><Toggle on={flags.booth} set={f('booth')} swatch="#ffcf7a">{T('Booth areas', 'బూత్ ప్రాంతాలు')} <Syn>{T('synthetic', 'నమూనా')}</Syn></Toggle><Toggle on={flags.datameet} set={f('datameet')} swatch="#ffe14d">{T('DataMeet outline, for comparison', 'పోలిక కోసం DataMeet సరిహద్దు')}</Toggle></section>
       <section><h3>{T('On the ground', 'క్షేత్రస్థాయి')}</h3><Toggle on={flags.streets} set={f('streets')}>{T('Streets', 'వీధులు')}</Toggle><Toggle on={flags.buildings} set={f('buildings')}>{T('3D buildings', '3D భవనాలు')}</Toggle><Toggle on={flags.terrain} set={f('terrain')}>{T('3D terrain', '3D భూభాగం')}</Toggle><Toggle on={flags.labels} set={f('labels')}>{T('Place names', 'ఊరి పేర్లు')}</Toggle></section>
       <section><h3>{T('Colour streets by', 'వీధుల రంగు')}</h3><Tabs label={T('Street colours', 'వీధి రంగులు')} value={streets} set={setStreets} items={[['plain', T('Nothing', 'ఏదీ లేదు')], ['coverage', T('Coverage', 'కవరేజ్')], ['gaps', T('Missed', 'మిగిలినవి')]]} />{streets !== 'plain' && <CovLegend gaps={streets === 'gaps'} />}</section>
     </div>}
     {tab === 'edit' && <Boundaries eng={eng} />}</>;
 }
-export const CovLegend = ({ gaps }: { gaps?: boolean }) => <ul className="legend">{!gaps && <><li><i style={{ background: '#1fe0d0' }} />{T('Covered once', 'ఒకసారి కవర్')}</li><li><i style={{ background: '#ffd447' }} />{T('Partly covered', 'కొంత కవర్')}</li></>}{gaps && <li><i style={{ background: '#ff5a4f' }} />{T('Missed', 'మిగిలినవి')}</li>}<li><i style={{ background: '#ff6fd0' }} />{T('Covered more than once', 'ఒకటి కంటే ఎక్కువసార్లు')}</li></ul>;
+export const CovLegend = ({ gaps }: { gaps?: boolean }) => <ul className="legend">{!gaps && <><li><i style={{ background: '#1fe0d0' }} />{T('Covered once', 'ఒకసారి కవర్')}</li><li><i style={{ background: '#ffd447' }} />{T('Partly covered', 'కొంత కవర్')}</li></>}{gaps && <li><i style={{ background: '#ff5d52' }} />{T('Missed', 'మిగిలినవి')}</li>}<li><i style={{ background: '#ff7ad9' }} />{T('Covered more than once', 'ఒకటి కంటే ఎక్కువసార్లు')}</li></ul>;
 
 function Explore() {
   const { sel, rev } = useApp(), { B, net, houses, streetsOf } = D.geo, u = currentUnit(sel), [q, setQ] = useState('');
@@ -51,8 +51,8 @@ function Explore() {
         <p className="sub">{sel.street !== undefined ? T(`${nf(net.len[sel.street])} m, ${houses[sel.street]} buildings, passed ${D.cov.street.get(sel.street)?.passes ?? 0} times`, `${nf(net.len[sel.street])} మీ, ${houses[sel.street]} భవనాలు, ${D.cov.street.get(sel.street)?.passes ?? 0} సార్లు తిరిగారు`)
           : v && sel.booth === undefined && sel.ward === undefined ? (v.lgd ? T(`LGD code ${v.lgd}, ${v.gp || 'municipality'}`, `LGD కోడ్ ${v.lgd}, ${v.gp || 'మున్సిపాలిటీ'}`) : T('No LGD code in the source data', 'మూలంలో LGD కోడ్ లేదు')) : u.layer === 'ac' ? T('Four mandals, as set by the 2008 delimitation', '2008 పునర్విభజన ప్రకారం నాలుగు మండలాలు') : u.layer === 'mandal' ? T(`LGD code ${B.mandals[u.i].lgd}`, `LGD కోడ్ ${B.mandals[u.i].lgd}`) : <Syn>{T('Synthetic boundary', 'నమూనా సరిహద్దు')}</Syn>}</p></section>
       {sel.street === undefined ? <>
+        <section className="two"><Ring f={stat.s.pct} k={T('Streets covered', 'కవర్ అయిన వీధులు')} /><Ring f={stat.homes ? stat.visits / stat.homes : 0} k={T('Homes visited', 'సందర్శించిన ఇళ్లు')} c="var(--brand)" /></section>
         <div className="stats"><Stat v={nf(stat.km2, stat.km2 < 10 ? 2 : 0)} unit="km²" k={T('Area', 'విస్తీర్ణం')} /><Stat v={nf(stat.bs.length)} k={T('Booth areas', 'బూత్ ప్రాంతాలు')} /><Stat v={nf(stat.homes)} k={T('Buildings', 'భవనాలు')} /><Stat v={nf(stat.s.totalKm, stat.s.totalKm < 50 ? 1 : 0)} unit="km" k={T('Streets', 'వీధులు')} /></div>
-        <section className="two"><div><h3>{T('Streets covered', 'కవర్ అయిన వీధులు')}</h3><b className="big">{pct(stat.s.pct)}</b><Bar f={stat.s.pct} c="var(--done)" /></div><div><h3>{T('Homes visited', 'సందర్శించిన ఇళ్లు')}</h3><b className="big">{pct(stat.homes ? stat.visits / stat.homes : 0)}</b><Bar f={stat.homes ? stat.visits / stat.homes : 0} /></div></section>
         {C.can(me().role, 'election.view') && <p className="sub">{T(`${nf(stat.el)} registered electors`, `${nf(stat.el)} నమోదిత ఓటర్లు`)} <Syn>{T('synthetic', 'నమూనా')}</Syn></p>}
       </> : <StreetHouses e={sel.street} />}
       {kids.length > 0 && <section><h3>{sel.mandal === undefined ? T('Mandals', 'మండలాలు') : sel.village === undefined ? T('Villages', 'గ్రామాలు') : kids[0].k[0] === 'w' ? T('Wards', 'వార్డులు') : T('Booths', 'బూత్‌లు')}</h3><ul className="list">{kids.filter(k => k.bs.length).map(k => <Kid key={k.k} {...k} />)}</ul></section>}

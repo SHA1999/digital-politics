@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import * as C from '@kshetra/core';
 import { loadGeo, type Geo } from './data.ts';
 import { allOps, clearOps, dropBoot, dropOp, keepBoot, lastBoot, putOp } from './offline.ts';
+import type { Light } from './map/light.ts';
 import { api, API_URL, HttpError, type Boot } from './api.ts';
 
 export type View = 'map' | 'replay' | 'team' | 'elections' | 'plan' | 'command' | 'field';
@@ -18,12 +19,14 @@ export const D = {} as {
 
 interface S {
   phase: 'loading' | 'login' | 'ready' | 'error'; error: string; progress: number; rev: number; lang: Lang; view: View; me: string; sel: Sel;
-  online: boolean; queue: C.Op[]; syncing: boolean; toast: string; sheet: 0 | 1 | 2;
+  online: boolean; queue: C.Op[]; syncing: boolean; toast: string; sheet: 0 | 1 | 2; light: Light; panel: boolean; riding: boolean;
 }
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 const hash = () => { const h = location.hash.slice(1) as View; return VIEWS.includes(h) ? h : 'map'; };
-export const useApp = create<S>(() => ({ phase: 'loading', error: '', progress: 0, rev: 0, lang: read('lang') === 'te' ? 'te' : 'en', view: hash(), me: 'u-state', sel: {}, online: true, queue: [], syncing: false, toast: '', sheet: 1 }));
+const look = (): Light => { const l = read('light'); return l === 'day' || l === 'night' ? l : 'dusk'; };
+const dress = (l: Light) => { document.documentElement.dataset.light = l; document.querySelector('meta[name=theme-color]')?.setAttribute('content', { day: '#dfe6ea', dusk: '#26345f', night: '#070b14' }[l]); }; dress(look());
+export const useApp = create<S>(() => ({ phase: 'loading', error: '', progress: 0, rev: 0, lang: read('lang') === 'te' ? 'te' : 'en', view: hash(), me: 'u-state', sel: {}, online: true, queue: [], syncing: false, toast: '', sheet: 1, light: look(), panel: true, riding: false }));
 const set = useApp.setState, get = useApp.getState;
 
 export const T = (en: string, te: string) => (get().lang === 'te' ? te : en);
@@ -31,7 +34,8 @@ export const nameOf = (x: { name: string; te: string }) => (get().lang === 'te' 
 export const me = () => D.members.find(m => m.id === get().me)!;
 export const scope = () => C.boothScope(me(), D.geo.B);
 export const setLang = (lang: Lang) => { write('lang', lang); document.documentElement.lang = lang; set({ lang }); };
-export const go = (view: View) => { if (location.hash.slice(1) !== view) location.hash = view; set({ view, sheet: 1 }); };
+export const setLight = (light: Light) => { write('light', light); dress(light); set({ light }); };
+export const go = (view: View) => { if (location.hash.slice(1) !== view) location.hash = view; set({ view, sheet: 1, panel: true }); };
 addEventListener('hashchange', () => set({ view: hash() }));
 let tt = 0;
 export const toast = (s: string) => { set({ toast: s }); clearTimeout(tt); tt = setTimeout(() => set({ toast: '' }), 4200) as unknown as number; };

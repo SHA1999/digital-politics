@@ -16,12 +16,14 @@
     "maplibre-gl": "^5",
     "react": "^19",
     "react-dom": "^19",
+    "three": "^0.188.0",
     "zustand": "^5"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "^5",
     "vite": "^7",
     "vite-plugin-pwa": "^1"

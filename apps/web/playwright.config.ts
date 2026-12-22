@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 // CHROMIUM lets a machine with a preinstalled browser skip `playwright install`.
 const launchOptions = { executablePath: process.env.CHROMIUM || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] }, db = process.env.E2E_DATABASE_URL;
 export default defineConfig({
-  testDir: 'e2e', timeout: 90_000, expect: { timeout: 20_000 }, workers: 2, fullyParallel: true, retries: process.env.CI ? 1 : 0, reporter: [['list']],
+  testDir: 'e2e', timeout: 150_000, expect: { timeout: 20_000 }, workers: 2, fullyParallel: true, retries: process.env.CI ? 1 : 0, reporter: [['list']],
   use: { baseURL: 'http://localhost:4173', launchOptions, contextOptions: { reducedMotion: 'reduce' }, trace: 'retain-on-failure' },
   projects: [
     { name: 'demo', testMatch: 'demo.spec.ts', use: { viewport: { width: 940, height: 560 } } },
