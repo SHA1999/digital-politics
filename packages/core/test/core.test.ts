@@ -104,3 +104,17 @@ describe('synthetic campaign and planning', () => {
     for (const p of plan) { expect(members.find(m => m.id === p.member)!.booths).toContain(p.booth); expect(p.streets.every(e => miss.has(e) && net.booth[e] === p.booth)).toBe(true); }
   });
 });
+
+describe('boundary publishing', () => {
+  it('publishes only the draft that was named', () => {
+    const s = C.emptyShared(), g = [[[[77, 14], [77.1, 14], [77.1, 14.1], [77, 14]]]], base = { device: 'd', actor: 'u-mgr' };
+    C.applyOp(s, { ...base, id: 'a', at: 1, type: 'boundary.save', data: { layer: 'custom', unit: 1, name: 'Z', g, issues: 0 } });
+    C.applyOp(s, { ...base, id: 'b', at: 2, type: 'boundary.save', data: { layer: 'custom', unit: 1, name: 'Z', g, issues: 0 } });
+    C.applyOp(s, { ...base, id: 'c', at: 3, type: 'boundary.publish', data: { layer: 'custom', unit: 1, name: 'Z', draft: 'a' } }); expect(s.boundaries['custom:1'].published).toBeUndefined();
+    C.applyOp(s, { ...base, id: 'd', at: 4, type: 'boundary.publish', data: { layer: 'custom', unit: 1, name: 'Z', draft: 'b' } }); expect(s.boundaries['custom:1'].published).toBe(4);
+  });
+  it('checks part of a log without its beginning, but not when the whole log is expected', () => {
+    const log: C.AuditEntry[] = []; for (let i = 0; i < 6; i++) C.appendAudit(log, { at: i, actor: 'x', action: 'y', target: String(i) });
+    expect(C.verifyAudit(log.slice(2), false)).toBe(-1); expect(C.verifyAudit(log.slice(2))).toBe(0);
+  });
+});

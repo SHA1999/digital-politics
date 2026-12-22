@@ -1,7 +1,7 @@
-import type { Assignment, AuditEntry, Member, Op, Poll, Track, Visit } from '@kshetra/core';
+import type { Assignment, AuditEntry, Member, Op, Poll, SeatPerf, Track, Visit } from '@kshetra/core';
 /** Set VITE_API_URL to run against the server; without it the app is a self-contained demo. */
 export const API_URL: string = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-export interface Boot { me: string; today: string; members: Member[]; assignments: Assignment[]; visits: Visit[]; tracks: Track[]; boundaries: Op[]; polls: Poll[]; audit: AuditEntry[]; cursor: number }
+export interface Boot { me: string; today: string; members: Member[]; assignments: Assignment[]; visits: Visit[]; tracks: Track[]; boundaries: Op[]; polls: Poll[]; audit: AuditEntry[]; seats: SeatPerf[]; synthetic: boolean; cursor: number }
 export interface SyncReply { accepted: string[]; rejected: { id: string; reason: string }[]; ops: Op[]; cursor: number; audit: AuditEntry[] }
 export class HttpError extends Error { constructor(public status: number, m: string) { super(m); } }
 async function call<T>(path: string, body?: unknown): Promise<T> {

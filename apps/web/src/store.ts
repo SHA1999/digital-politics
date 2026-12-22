@@ -11,7 +11,7 @@ export type Lang = 'en' | 'te';
 
 /** Large, mutable domain data lives here; React re-renders on `rev`. */
 export const D = {} as {
-  geo: Geo; members: C.Member[]; shared: C.Shared; cov: C.Coverage; polls: C.Poll[]; perf: C.SeatPerf[]; audit: C.AuditEntry[];
+  synthetic: boolean; geo: Geo; members: C.Member[]; shared: C.Shared; cov: C.Coverage; polls: C.Poll[]; perf: C.SeatPerf[]; audit: C.AuditEntry[];
   today: string; days: string[]; daily: { date: string; travelled: number; newKm: number; coveredKm: number; repeatedKm: number; visits: number; done: number; total: number }[];
   /** village by day: street km first covered that day */ weave: number[][]; hits: Map<string, C.Hit[]>;
 };
@@ -77,17 +77,16 @@ export async function boot() {
       try { b = await api.bootstrap(); await keepBoot(b); } catch (e) { if (e instanceof HttpError && e.status === 401) return set({ phase: 'login' }); const old = e instanceof HttpError ? undefined : await lastBoot<Boot>(); if (!old) throw e; b = old; }
       api.cursor = b.cursor; D.members = b.members; D.polls = b.polls; D.audit = b.audit; D.today = b.today;
       for (const a of b.assignments) D.shared.assignments[a.id] = a; for (const v of b.visits) D.shared.visits[v.id] = v; for (const t of b.tracks) D.shared.tracks[t.id] = t; for (const o of b.boundaries) C.applyOp(D.shared, o);
-      set({ me: b.me });
+      D.perf = b.seats; D.synthetic = b.synthetic; set({ me: b.me });
     } else {
-      D.members = C.seedMembers(B); D.polls = C.seedPolls(B);
+      D.synthetic = true; D.perf = C.seedSeats(seats); D.members = C.seedMembers(B); D.polls = C.seedPolls(B);
       for (const d of C.seedDays(B, net, houses, D.members, D.today)) {
         d.tracks.forEach(t => (D.shared.tracks[t.id] = t)); d.visits.forEach(v => (D.shared.visits[v.id] = v)); d.assignments.forEach(a => (D.shared.assignments[a.id] = a));
         if (++done % 3 === 0) { set({ progress: 0.6 + (0.2 * done) / C.DAYS }); await pause(); }
       }
       seedAudit(); const m = read('me'); if (m && D.members.some(x => x.id === m)) set({ me: m });
     }
-    D.perf = C.seedSeats(seats);
-    // On a shared phone, another person's unsent work stays stored until they sign in.
+        // On a shared phone, another person's unsent work stays stored until they sign in.
     const rows = (await allOps()).filter(r => !API_URL || r.op.actor === get().me), queue: C.Op[] = [];
     for (const r of rows.sort((a, b) => a.op.at - b.op.at)) { if (r.sent) { if (!API_URL && C.applyOp(D.shared, r.op)) audit(r.op); } else { C.applyOp(D.shared, r.op); queue.push(r.op); } }
     for (let i = -C.DAYS + 1; i <= 0; i++) {

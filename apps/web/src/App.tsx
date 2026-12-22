@@ -32,6 +32,8 @@ export function App() {
   useEffect(() => { if (!eng) return; const latest = new Map<string, string>(); for (const v of visitsList().sort((a, b) => a.at - b.at)) latest.set(v.house, v.outcome); eng.setVisits(latest); }, [eng, s.rev]);
   const inset = (e: Engine) => { const m = innerWidth < 860, r = panel.current?.getBoundingClientRect(); e.setInset({ top: m ? 100 : 60, right: 0, bottom: m && r ? Math.max(0, innerHeight - Math.min(r.top, document.querySelector('.dock')?.getBoundingClientRect().top ?? 9999) - 62) : useApp.getState().view === 'replay' ? 150 : 0 }); };
   useEffect(() => { if (eng) { const t = setTimeout(() => inset(eng), 60); return () => clearTimeout(t); } }, [eng, s.view, s.sheet]);
+  // A typed address or a change of role can point at a module this person may not open.
+  useLayoutEffect(() => { if (s.phase === 'ready' && !allowed(s.view)) go('map'); }, [s.phase, s.view, s.me]);
   // Restores the plain map between views. A layout effect, so it runs before the new view's own effects.
   useLayoutEffect(() => { if (!eng) return; eng.stateView(s.view === 'command'); eng.choropleth(null); eng.highlight([]); eng.setFlags({ ...DEFAULT_LAYERS }); eng.issues([]); eng.stopEdit(); picker.current = null; }, [eng, s.view, s.me]);
   useEffect(() => { if (eng && s.view !== 'command') { const t = setTimeout(() => { inset(eng); eng.select(s.sel); }, 90); return () => clearTimeout(t); } }, [eng, s.sel, s.view === 'command']);
@@ -62,7 +64,7 @@ export function App() {
       <button type="button" className="grab" onClick={() => useApp.setState({ sheet: ((s.sheet + 1) % 3) as 0 | 1 | 2 })} aria-label={T('Resize panel', 'ప్యానెల్ పరిమాణం')} />
       <div className="pattu" aria-hidden="true" />
       <div className="body" key={view + s.me}>{V ? <V eng={eng!} /> : <p className="wait">{T('Drawing the map', 'మ్యాప్ సిద్ధమవుతోంది')}</p>}
-        <footer>{API_URL ? <Btn kind="quiet" onClick={signOut}>{T('Sign out', 'లాగ్ అవుట్')}</Btn> : <><p>{T('Boundaries, streets and buildings are real. People, tracks, visits, wards, booth areas and all election figures are synthetic.', 'సరిహద్దులు, వీధులు, భవనాలు నిజమైనవి. వ్యక్తులు, ట్రాక్‌లు, సందర్శనలు, వార్డులు, బూత్ ప్రాంతాలు, ఎన్నికల అంకెలు అన్నీ నమూనా డేటా.')}</p><Btn kind="quiet" onClick={resetDemo}>{T('Reset demo changes', 'డెమో మార్పులు తొలగించు')}</Btn></>}</footer></div>
+        <footer>{D.synthetic && <p>{T('Boundaries, streets and buildings are real. People, tracks, visits, wards, booth areas and all election figures are synthetic.', 'సరిహద్దులు, వీధులు, భవనాలు నిజమైనవి. వ్యక్తులు, ట్రాక్‌లు, సందర్శనలు, వార్డులు, బూత్ ప్రాంతాలు, ఎన్నికల అంకెలు అన్నీ నమూనా డేటా.')}</p>}{API_URL ? <Btn kind="quiet" onClick={signOut}>{T('Sign out', 'లాగ్ అవుట్')}</Btn> : <Btn kind="quiet" onClick={resetDemo}>{T('Reset demo changes', 'డెమో మార్పులు తొలగించు')}</Btn>}</footer></div>
     </aside>
     <div className="toast" role="status" aria-live="polite">{s.toast && <span>{s.toast}</span>}</div>
   </div>;

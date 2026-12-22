@@ -36,7 +36,7 @@ function Explore() {
   const { sel, rev } = useApp(), { B, net, houses, streetsOf } = D.geo, u = currentUnit(sel), [q, setQ] = useState('');
   const stat = useMemo(() => {
     const bs = boothsIn(sel), set = new Set(bs), s = C.summarise(net, D.cov, e => set.has(net.booth[e])), seen = new Set(visitsList().filter(v => set.has(v.booth)).map(v => v.house)); let homes = 0; for (const b of bs) for (const e of streetsOf[b]) homes += houses[e];
-    const p = D.polls[2], el = bs.reduce((a, b) => a + p.booths[b].electors, 0); return { bs, s, visits: seen.size, homes, el, km2: u.layer === 'ac' ? B.ac.km2 : u.layer === 'mandal' ? B.mandals[u.i].km2 : u.layer === 'village' ? B.villages[u.i].km2 : C.polyArea(u.g) / 1e6 };
+    const p = D.polls.at(-1), el = p ? bs.reduce((a, b) => a + p.booths[b].electors, 0) : 0; return { bs, s, visits: seen.size, homes, el, km2: u.layer === 'ac' ? B.ac.km2 : u.layer === 'mandal' ? B.mandals[u.i].km2 : u.layer === 'village' ? B.villages[u.i].km2 : C.polyArea(u.g) / 1e6 };
   }, [sel, rev]);
   if (sel.house) return <House h={sel.house} />;
   const v = sel.village !== undefined ? B.villages[sel.village] : null;
