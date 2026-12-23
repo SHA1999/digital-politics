@@ -4,7 +4,8 @@ import { as, button, mapIsDrawn, open, ready } from './helpers.ts';
 test('fits a phone in every module', async ({ page }) => {
   const clean = await open(page); await mapIsDrawn(page);
   for (const v of ['map', 'replay', 'team', 'plan', 'elections', 'command', 'field']) { await page.evaluate(h => { location.hash = h; }, v); await expect(page.locator(`.app.v-${v}`)).toBeVisible(); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), v).toBeLessThanOrEqual(0); expect(await page.locator('.body').evaluate(e => e.scrollWidth - e.clientWidth), v).toBeLessThanOrEqual(0); }
-  for (const b of await page.locator('.rail button').all()) { const r = (await b.boundingBox())!; expect(r.x + r.width).toBeLessThanOrEqual(413); } clean();
+  // The tab in use is always scrolled into view, and the map keeps a useful height above the panel.
+  const r = (await page.locator('.rail [aria-current]').boundingBox())!; expect(r.x).toBeGreaterThanOrEqual(0); expect(r.x + r.width).toBeLessThanOrEqual(413); expect((await page.locator('.map').boundingBox())!.height).toBeGreaterThan(240); clean();
 });
 
 test('records a walk and a visit offline, survives a restart, then sends', async ({ page }) => {

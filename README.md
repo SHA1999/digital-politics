@@ -14,7 +14,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. The menu at the top right switches between a state user, a manager, coordinators, field workers and an analyst. The తెలుగు button switches language.
+Open http://localhost:5173. The menu at the top right switches between the master admin, a manager, coordinators, field workers and an analyst. The తెలుగు button switches language.
 
 For the full system with PostgreSQL, PostGIS and sign-in, see [docs/deployment.md](docs/deployment.md).
 
@@ -22,13 +22,24 @@ For the full system with PostgreSQL, PostGIS and sign-in, see [docs/deployment.m
 
 | Module | What you can do |
 |---|---|
-| Map | Drill from state to house. 81,789 buildings with lit windows, sun shadows, trees and 3D terrain, at day, sunset or night. Satellite and clean street styles. Administrative and electoral layers switch separately. Edit, draw, import (GeoJSON, KML, WKT), check and publish boundaries |
-| Replay | Play back any of 14 days of walking, auto and car campaigns on a timeline, or ride along behind the vehicle with live speed and distance. Distance, unique streets, repeats and missed areas. House visits are counted separately and never inferred from GPS |
-| Team | Territories, assignments by booth and street, status, and an activity history that shows tampering |
-| Plan | Missed streets, repeats, homes not visited and unfinished work. Compare days. Get suggested work for tomorrow and assign it |
+| Map | Drill from state to house on a flat street map with 81,789 buildings, coloured by visit. Day and night colours, satellite, and an optional 3D view. Administrative and electoral layers switch separately. Edit, draw, import (GeoJSON, KML, WKT), check and publish boundaries |
+| Field replay | Play back any of 14 days of walking, auto and car campaigns on a timeline, or follow one campaign with live speed and distance. Distance, unique streets, repeats and missed areas. House visits are counted separately and never inferred from GPS |
+| Areas & teams | Give each field worker a mandal or a village. Assignments by booth and street, status, and an activity history that shows tampering |
+| Planning | Missed streets, repeats, homes not visited and unfinished work. Compare days. Get suggested work for tomorrow and assign it |
 | Elections | Turnout, vote share, margin and leader by mandal, village, ward or booth across three polls, with an interactive what-if |
-| State | 175 Andhra Pradesh and 119 Telangana seats in 3D, performance and data quality |
+| State | 175 Andhra Pradesh and 119 Telangana seats on one map, performance and data quality |
 | Field app | Installable on phones. GPS recording, visits and tasks, all usable offline and sent later |
+
+## Who sees what
+
+| Role | Map |
+|---|---|
+| Master admin | Andhra Pradesh and Telangana, then any part of the constituency |
+| Manager | The constituency |
+| Coordinator | One mandal |
+| Field worker | Only the mandal, village or villages given to them |
+
+An admin, manager or coordinator sets a worker's area in Areas & teams. The server applies the same limits to visits, tracks and work. The boundary, street and building files are public open data, are the same for everyone and are not secret.
 
 ## Real and synthetic data
 

@@ -17,6 +17,11 @@ describe('Dharmavaram geography', () => {
     const v = B.villages.reduce((s, x) => s + C.polyArea(C.decodePoly(x.g)), 0) / 1e6, a = C.polyArea(C.decodePoly(B.ac.g)) / 1e6;
     expect(Math.abs(v - a) / a).toBeLessThan(0.002); expect(Math.abs(a - B.ac.km2) / a).toBeLessThan(0.01);
   });
+  it('draws one outline around touching villages', () => {
+    const vs = B.villages.map(v => C.decodePoly(v.g)), all = C.outline(vs), area = (r: C.Ring) => C.polyArea([[r]]), sum = (o: { rings: C.Ring[]; holes: C.Ring[] }) => (o.rings.reduce((a, r) => a + area(r), 0) - o.holes.reduce((a, r) => a + area(r), 0)) / 1e6;
+    expect(sum(all) / B.ac.km2).toBeCloseTo(1, 2); expect(all.rings.length).toBeLessThan(5);
+    B.mandals.forEach((m, i) => expect(sum(C.outline(vs.filter((_, k) => B.villages[k].m === i))) / m.km2).toBeCloseTo(1, 2)); expect(C.outline([vs[3]]).rings).toHaveLength(vs[3].length);
+  });
   it('every booth lies inside its own village', () => { for (const b of B.booths) expect(C.inPoly(b.at, C.decodePoly(B.villages[b.v].g))).toBe(true); });
   it('marks every ward and booth as synthetic', () => { expect([...B.wards, ...B.booths].every(x => x.syn === 1)).toBe(true); });
 });
@@ -88,8 +93,16 @@ describe('sync, access and audit', () => {
     const res = perms(ops).map(p => { const s = C.emptyShared(); [...p, ...p].forEach(o => C.applyOp(s, o)); return JSON.stringify(s.assignments); }); expect(new Set(res).size).toBe(1); expect(JSON.parse(res[0]).a1.status).toBe('pending');
   });
   it('keeps workers inside their own area and identity', () => {
-    const v = (booth: number, member = w.id): C.Op => ({ ...base, id: 'v', at: 1, type: 'visit.add', data: { id: 'v', house: '1:1', street: 1, booth, member, at: 1, outcome: 'met' } }), other = B.booths.findIndex((_, i) => !w.booths.includes(i)), s = C.emptyShared();
+    const v = (booth: number, member = w.id): C.Op => ({ ...base, id: 'v', at: 1, type: 'visit.add', data: { id: 'v', house: '1:1', street: 1, booth, member, at: 1, outcome: 'met' } }), other = B.booths.findIndex(x => !w.booths.some(k => B.booths[k].v === x.v)), s = C.emptyShared();
     expect(C.refuse(v(w.booths[0]), w, B, s)).toBeNull(); expect(C.refuse(v(other), w, B, s)).toMatch(/outside/); expect(C.refuse(v(w.booths[0], 'x'), w, B, s)).toMatch(/visitor/); expect(C.refuse(ops[0], w, B, s)).toMatch(/may not/); expect(C.refuse({ ...ops[1], actor: 'x' }, w, B, s)).toMatch(/actor/);
+  });
+  it('gives a field worker a village or a mandal, and nothing outside it', () => {
+    const boss = members.find(x => x.role === 'state_admin')!, village = B.villages.findIndex(v => v.m === 1), area = (d: C.Area, actor = boss.id, name = C.areaName(d, B), member = w.id, at = 1): C.Op => ({ device: 'd', actor, id: `${actor}${at}`, at, type: 'member.area', data: { ...d, member, name } }), s = C.emptyShared(), co = (i: number) => members.find(x => x.id === `u-co${i}`)!;
+    const one = { mandal: 1, village }, all = { mandal: 1, village: -1 };
+    expect(C.refuse(area(one), boss, B, s, members)).toBeNull(); expect(C.refuse(area(one, w.id), w, B, s, members)).toMatch(/may not/); expect(C.refuse(area({ mandal: 0, village }, boss.id, 'x'), boss, B, s, members)).toMatch(/no such/); expect(C.refuse(area(one, boss.id, 'x'), boss, B, s, members)).toMatch(/no such/);
+    expect(C.refuse(area(one, 'u-co1'), co(1), B, s, members)).toMatch(/outside your mandal/); expect(C.refuse(area(all, boss.id, undefined, 'u-mgr'), boss, B, s, members)).toMatch(/only a field worker/);
+    const get = () => C.withAreas(members, s.areas, B).find(x => x.id === w.id)!; C.applyOp(s, area(all, boss.id, undefined, w.id, 5)); C.applyOp(s, area(one, boss.id, undefined, w.id, 3)); expect(C.areaVillages(get(), B)).toEqual(C.areaVillages(co(1), B));
+    C.applyOp(s, area(one, boss.id, undefined, w.id, 9)); expect([...C.areaVillages(get(), B)!]).toEqual([village]); const ok = C.boothScope(get(), B); B.booths.forEach((x, i) => expect(ok(i)).toBe(x.v === village));
   });
   it('every booth has exactly one worker', () => { const all = members.flatMap(x => x.booths).sort((x, y) => x - y); expect(all).toEqual(B.booths.map((_, i) => i)); });
   it('detects tampering with the activity history', () => { const log: C.AuditEntry[] = []; for (let i = 0; i < 5; i++) C.appendAudit(log, { at: i, actor: 'u', action: 'x', target: `${i}` }); expect(C.verifyAudit(log)).toBe(-1); log[2] = { ...log[2], target: 'changed' }; expect(C.verifyAudit(log)).toBe(2); });

@@ -24,6 +24,8 @@ Five village polygons have no LGD code in the source: Gotlur, Mudigubba, Chagapu
 |---|---|---|
 | Mandals, villages | LGD, through [india-geodata](https://github.com/yashveeeeeeer/india-geodata) | CC0 redistribution |
 | 294 seat outlines | [DataMeet](https://github.com/datameet/maps) | CC BY 2.5 IN |
+| State map: highways, rivers, forests, towns | Overture 2026-12-16.0, from OpenStreetMap | ODbL |
+| Coast outside the two states | [Natural Earth](https://www.naturalearthdata.com) 1:10m, through `world-atlas` | Public domain |
 | Streets, water, rail | [Overture Maps](https://overturemaps.org) 2026-12-16.0, from OpenStreetMap | ODbL |
 | Buildings | Overture: OpenStreetMap, Google Open Buildings, Microsoft | ODbL |
 | Satellite image, 10 m | Copernicus Sentinel-2, 23 November 2026, colour balanced | free, with credit |

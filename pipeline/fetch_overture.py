@@ -1,11 +1,14 @@
 """Overture extract over plain HTTPS: read parquet footers, prune row groups by bbox stats, fetch only matches.
 
-usage: fetch_overture.py <theme> <type> <out.parquet>   e.g. transportation segment roads.parquet
+usage: fetch_overture.py <theme> <type> <out.parquet> [state <keep>]   e.g. transportation segment roads.parquet
+With "state" it covers Andhra Pradesh and Telangana and keeps only the listed classes, e.g. state motorway,trunk,primary
 """
 import sys,io,re,requests,threading,concurrent.futures as cf,time
 import pyarrow as pa,pyarrow.parquet as pq,pyarrow.compute as pc
 t,ty,out=sys.argv[1:4]; REL='2026-12-16.0'
 x0,y0,x1,y1=77.60,14.19,78.20,14.68
+keep=sys.argv[5].split(',') if len(sys.argv)>5 else None
+if keep: x0,y0,x1,y1=76.4,12.4,85.0,20.1
 B='https://overturemaps-us-west-2.s3.amazonaws.com/'; loc=threading.local()
 def S():
     if not hasattr(loc,'s'): loc.s=requests.Session()
@@ -37,7 +40,17 @@ def one(a):
         st=lambda c:m.row_group(g).column(ix['bbox.'+c]).statistics
         if st('xmin').min<x1 and st('xmax').max>x0 and st('ymin').min<y1 and st('ymax').max>y0: hit.append(g)
     if not hit: return None
-    d=f.read_row_groups(hit); b=d['bbox'].combine_chunks()
+    if keep:
+        c='class' if t!='divisions' else 'subtype'; want=[k for k in ('id','bbox','geometry',c,'subtype','names','population','road_routes') if k in f.schema_arrow.names]
+        L=[]
+        for g in hit: # most rows are small streets, so look at the class before fetching any shapes
+            h=f.read_row_group(g,columns=[c])
+            if pc.any(pc.is_in(h[c],pa.array(keep))).as_py():
+                x=f.read_row_group(g,columns=list(dict.fromkeys(want))); L.append(x.filter(pc.is_in(x[c],pa.array(keep))))
+        if not L: return None
+        d=pa.concat_tables(L)
+    else: d=f.read_row_groups(hit)
+    b=d['bbox'].combine_chunks()
     mk=pc.and_(pc.and_(pc.less(b.field('xmin'),x1),pc.greater(b.field('xmax'),x0)),pc.and_(pc.less(b.field('ymin'),y1),pc.greater(b.field('ymax'),y0)))
     return d.filter(mk)
 with cf.ThreadPoolExecutor(24) as ex: L=[x for x in ex.map(one,fs) if x is not None and x.num_rows]

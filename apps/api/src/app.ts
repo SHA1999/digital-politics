@@ -37,7 +37,7 @@ export async function buildApp({ pool, secret, origins = [], logger = false, log
       return f(c, { tenant: tok.t, seat: r.seat, m });
     }));
   };
-  const tasks = async (c: Tx, w: Who) => { const ok = C.boothScope(w.m, seatGeo(w.seat).B); return (await c.query('select * from app.assignment where seat = $1', [w.seat])).rows.map(toAssignment).filter(a => (w.m.role === 'worker' ? a.member === w.m.id : ok(a.booth))); };
+  const tasks = async (c: Tx, w: Who) => { const ok = C.boothScope(w.m, seatGeo(w.seat).B); return (await c.query('select * from app.assignment where seat = $1', [w.seat])).rows.map(toAssignment).filter(a => ok(a.booth) && (w.m.role !== 'worker' || a.member === w.m.id)); };
   const tracks = async (c: Tx, w: Who, from: string, to: string) => { const who = await visibleMembers(c, w); return (await c.query('select id, day, member_id, mode, started_at, fixes from app.track where seat = $1 and day between $2 and $3 and ($4::text[] is null or member_id = any($4)) order by started_at', [w.seat, from, to, who && [...who]])).rows.map(toTrack); };
   const visits = async (c: Tx, w: Who) => { const ok = C.boothScope(w.m, seatGeo(w.seat).B); return (await c.query('select * from app.visit where seat = $1', [w.seat])).rows.map(toVisit).filter(v => ok(v.booth)); };
   /** Withholds small booths before anything leaves the server, so totals cannot be subtracted to recover them. */

@@ -18,7 +18,7 @@ const PEOPLE: [string, string][] = [['Anitha', 'అనిత'], ['Bhaskar', 'భ
 
 export function seedMembers(b: Boundaries): Member[] {
   const m: Member[] = [
-    { id: 'u-state', name: 'State control room', te: 'రాష్ట్ర కంట్రోల్ రూమ్', role: 'state_admin', mandal: -1, booths: [] },
+    { id: 'u-state', name: 'Master admin', te: 'మాస్టర్ అడ్మిన్', role: 'state_admin', mandal: -1, booths: [] },
     { id: 'u-mgr', name: 'Constituency manager', te: 'నియోజకవర్గ మేనేజర్', role: 'manager', mandal: 0, booths: [] },
     { id: 'u-analyst', name: 'Analyst', te: 'విశ్లేషకులు', role: 'analyst', mandal: -1, booths: [] },
   ];

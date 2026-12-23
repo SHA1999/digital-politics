@@ -89,7 +89,7 @@ components:
         device: { type: string }
         actor: { type: string, description: Must be the signed-in member }
         at: { type: integer, description: Epoch milliseconds on the device }
-        type: { type: string, enum: [assignment.create, assignment.status, track.add, visit.add, boundary.save, boundary.publish] }
+        type: { type: string, enum: [assignment.create, assignment.status, track.add, visit.add, boundary.save, boundary.publish, member.area] }
         data: { type: object, description: 'See Payload in packages/core/src/sync.ts and the record types in packages/core/src/types.ts' }
     SyncReply:
       type: object

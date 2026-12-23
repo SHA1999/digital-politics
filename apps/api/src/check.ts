@@ -8,7 +8,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/, MODE = ['walk', 'auto', 'car'], STATUS = ['pe
 const KEYS: Record<Op['type'], string[]> = {
   'assignment.create': ['id', 'date', 'member', 'booth', 'streets', 'mode', 'status', 'note', 'by', 'at', 'statusAt', 'statusOp'], 'assignment.status': ['id', 'status'],
   'track.add': ['id', 'date', 'member', 'mode', 'start', 'fixes'], 'visit.add': ['id', 'house', 'street', 'booth', 'member', 'at', 'outcome'],
-  'boundary.save': ['layer', 'unit', 'name', 'g', 'issues'], 'boundary.publish': ['layer', 'unit', 'name', 'draft'],
+  'boundary.save': ['layer', 'unit', 'name', 'g', 'issues'], 'boundary.publish': ['layer', 'unit', 'name', 'draft'], 'member.area': ['member', 'mandal', 'village', 'name'],
 };
 
 /** Shape and consistency checks on data from devices. Unknown fields are refused, so nobody can attach a voter's preference to a visit. */
@@ -33,5 +33,6 @@ export function checkOp(op: Op, { net, B, houses }: SeatGeo, now: number): strin
       try { if (d.g.flat(2).length > 60000) return 'the boundary has too many corners'; const bad = validateBoundary(d.g as MultiPoly).find(i => i.level === 'error'); return bad ? bad.detail : null; } catch { return 'the boundary could not be read'; }
     }
     case 'boundary.publish': return str(op.data.layer) && int(op.data.unit, 0, 1e9) && str(op.data.draft) && str(op.data.name, 120) ? null : 'incomplete request';
+    case 'member.area': return str(op.data.member) && int(op.data.mandal, 0, B.mandals.length - 1) && int(op.data.village, -1, B.villages.length - 1) && str(op.data.name, 120) ? null : 'incomplete area';
   }
 }

@@ -8,6 +8,7 @@ import * as C from '@kshetra/core';
 import { BASE, PACKED, packedTile, loadTrees } from '../data.ts';
 import { auto, car, palm, tree, walkers } from './models.ts';
 import { mix, SCENE, type Light, type SceneLight } from './light.ts';
+import type { Pose, TrackLine } from './trail.ts';
 
 const ORIGIN: C.LL = [77.72, 14.41], S = 1 / (2 * Math.PI * 6371008.8 * Math.cos((ORIGIN[1] * Math.PI) / 180));
 const mx = (lng: number) => (lng + 180) / 360, my = (lat: number) => (1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2, OX = mx(ORIGIN[0]), OY = my(ORIGIN[1]);
@@ -80,35 +81,29 @@ const BEAM_F = COMMON + `uniform vec3 uC; varying vec2 vQ; void main(){ float x=
 const LAMP_V = COMMON + `varying vec2 vQ; void main(){ vQ=position.xy; gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.); }`;
 const LAMP_F = COMMON + `varying vec2 vQ; void main(){ float d=vQ.x/16.,s=abs(vQ.y)/(1.+vQ.x*.42); gl_FragColor=vec4(1.,.86,.6,pow(max(0.,1.-d),1.7)*(1.-smoothstep(.35,1.,s))*.62*uAdd); }`;
 
-const COLUMN_V = COMMON + /* glsl */ `
-attribute float aId; uniform sampler2D uCT,uHT; uniform float uK; varying vec3 vN; varying vec4 vC; varying float vT;
-void main(){ ivec2 q=ivec2(int(aId+.5),0); vec4 h=texelFetch(uHT,q,0); float H=mix(h.r,h.g,uK); vC=texelFetch(uCT,q,0); vT=position.z; vec3 p=vec3(position.xy,position.z*H+h.b); vN=normal; if(dot(uCam-p,vN)<0.) vN=-vN; if(vC.a<.01) p.z=-1e5; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`;
-const COLUMN_F = COMMON + `uniform float uLine; varying vec3 vN; varying vec4 vC; varying float vT; void main(){ vec3 n=normalize(vN); float side=1.-step(.5,n.z),d=.5+.5*dot(n,normalize(vec3(uSunDir.xy,.6))); vec3 c=vC.rgb*mix(.9+.12*uAdd,mix(.3,.62,d)*mix(.45,1.35,vT*vT),side); c=mix(c,mix(vC.rgb,vec3(1.),.62),uLine); gl_FragColor=vec4(c,1.); }`;
-export interface TrackLine { id: string; c: string; mode: C.Mode; start: number; path: [number, number, number][] }
 interface Live { t: TrackLine; xy: Float64Array; base: Float32Array; mesh: THREE.Mesh; body: THREE.Mesh; shadow: THREE.Mesh; puck: THREE.Mesh; beam: THREE.Mesh; lamp: THREE.Mesh; head: number }
 interface House { i: number; h: string; ring: number[]; H: number; base: number; x: number; y: number }
-export interface Pose { at: C.LL; heading: number; kmh: number; done: boolean; on: boolean }
 export type Quality = 'high' | 'mid' | 'low';
-const STATE: Record<string, [number, number, number, number]> = { met: [38, 224, 200, 235], locked: [255, 190, 60, 235], revisit: [255, 116, 82, 235] }, SEL: [number, number, number, number] = [255, 176, 32, 255], HOVER: [number, number, number, number] = [255, 255, 255, 110];
+const STATE: Record<string, [number, number, number, number]> = { met: [0, 158, 118, 235], locked: [240, 176, 30, 235], revisit: [226, 92, 36, 235] }, SEL: [number, number, number, number] = [255, 176, 32, 255], HOVER: [number, number, number, number] = [255, 255, 255, 110];
 const PUCK = new THREE.PlaneGeometry(2, 2), BEAM = new THREE.PlaneGeometry(2, 1).translate(0, 0.5, 0), LAMP = new THREE.PlaneGeometry(16, 12, 8, 1).translate(8, 0, 0);
 const CELL = 420, MAXID = 512 * 256;
 
 export class Scene3D implements CustomLayerInterface {
   id = 'scene'; type = 'custom' as const; renderingMode = '3d' as const; show = { buildings: true, terrain: 1.7 }; quality: Quality = 'high';
   private r!: THREE.WebGLRenderer; private scene = new THREE.Scene(); private cam = new THREE.Camera(); private local = new THREE.Matrix4().makeTranslation(OX, OY, 0).multiply(new THREE.Matrix4().makeScale(S, -S, S)); private inv = new THREE.Matrix4();
-  private map!: GLMap; private dem: Dem; private far: Dem; private cur: SceneLight = SCENE.dusk; private from: SceneLight = SCENE.dusk; private to: SceneLight = SCENE.dusk; private turn = 1;
+  private map!: GLMap; private dem: Dem; private cur: SceneLight = SCENE.day; private from: SceneLight = SCENE.day; private to: SceneLight = SCENE.day; private turn = 1;
   private st = new Uint8Array(MAXID * 4); private stTex = new THREE.DataTexture(this.st, 512, 256, THREE.RGBAFormat); private n = 0; private houses: House[] = []; private byHouse = new Map<string, number>(); private grid = new Map<string, number[]>(); private outcome = new Map<string, string>(); private sel = -1; private hov = -1;
-  private town = new THREE.Group(); private green = new THREE.Group(); private runs = new THREE.Group(); private walls = { ac: new THREE.Group(), sel: new THREE.Group() }; private lives: Live[] = []; private clock = 0; private last = performance.now(); private waveOn = false; private pin: { puck: THREE.Mesh; beam: THREE.Mesh };
+  private town = new THREE.Group(); private green = new THREE.Group(); private runs = new THREE.Group(); private wall = new THREE.Group(); private lives: Live[] = []; private clock = 0; private last = performance.now(); private waveOn = false; private pin: { puck: THREE.Mesh; beam: THREE.Mesh };
   private U = { uEx: { value: 1.7 }, uGrow: { value: 1 }, uWaveR: { value: 1e7 }, uWaveC: { value: new THREE.Vector2() }, uW: { value: 1 }, uTime: { value: 0 }, uLit: { value: 0 }, uAdd: { value: 0 }, uMpp: { value: 1 }, uCam: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 0, 1) }, uSun: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector3() }, uSky: { value: new THREE.Vector3() }, uStreet: { value: new THREE.Vector3() }, uFog: { value: new THREE.Vector3() }, uShadow: { value: 0.4 }, uState: { value: this.stTex } };
   private M: Record<'bld' | 'bldS' | 'inst' | 'instS' | 'solid', THREE.ShaderMaterial>; private treeG = tree(); private palmG = palm(); private models = new Map<string, THREE.BufferGeometry>();
   /** True while something moves, so the map keeps drawing. */ playing = false;
 
   constructor(tiles: Record<string, [number, number, number, number]>) {
     const within = (z: number) => (x: number, y: number) => { const [a, b, c, d] = tiles[z]; return x >= a && x <= b && y >= c && y <= d; };
-    this.dem = new Dem(12, within(12)); this.far = new Dem(10, within(10));
+    this.dem = new Dem(12, within(12));
     const solid = { transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide }, sh = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp, stencilZFail: THREE.KeepStencilOp };
     this.M = { bld: this.mat(BUILDING_V, BUILDING_F, solid), bldS: this.mat(SHADOW(false, false), SHADOW_F, sh), inst: this.mat(SOLID(true), SOLID_F, solid), instS: this.mat(SHADOW(true, false), SHADOW_F, sh), solid: this.mat(SOLID(false), SOLID_F, solid) };
-    this.stTex.needsUpdate = true; this.scene.matrixWorldAutoUpdate = true; this.scene.add(this.town, this.green, this.runs, this.walls.ac, this.walls.sel); this.pin = { puck: this.puck('#ffb020', 5, 15), beam: this.beam('#ffb020', 110) }; this.pin.puck.visible = this.pin.beam.visible = false; this.scene.add(this.pin.puck, this.pin.beam);
+    this.stTex.needsUpdate = true; this.scene.matrixWorldAutoUpdate = true; this.scene.add(this.town, this.green, this.runs, this.wall); this.pin = { puck: this.puck('#ffb020', 5, 15), beam: this.beam('#ffb020', 110) }; this.pin.puck.visible = this.pin.beam.visible = false; this.scene.add(this.pin.puck, this.pin.beam);
   }
   private mat(v: string, f: string, o: THREE.ShaderMaterialParameters, u: Record<string, THREE.IUniform> = {}) { return new THREE.ShaderMaterial({ vertexShader: v, fragmentShader: f, uniforms: { ...this.U, ...u }, toneMapped: false, ...o }); }
   private glow(v: string, f: string, u: Record<string, THREE.IUniform>, depth = false) { return this.mat(v, f, { transparent: true, depthTest: depth, depthWrite: false, side: THREE.DoubleSide }, u); }
@@ -133,7 +128,6 @@ export class Scene3D implements CustomLayerInterface {
     if (this.playing) this.clock += dt; U.uTime.value = this.clock;
     if (this.turn < 1) { this.turn = Math.min(1, this.turn + dt / 1.1); this.cur = mix(this.from, this.to, this.turn * this.turn * (3 - 2 * this.turn)); this.repaint(); }
     const L = this.cur; U.uSunDir.value.set(...L.sunDir).normalize(); U.uSun.value.set(...L.sun); U.uAmb.value.set(...L.amb); U.uSky.value.set(...L.sky); U.uStreet.value.set(...L.street); U.uFog.value.set(...L.fog); U.uLit.value = L.lit; U.uAdd.value = L.add; U.uShadow.value = L.shadow;
-    const col = this.cols.get(this.col); if (col && this.kNow < 1) { this.kNow = Math.min(1, this.kNow + dt / 0.9); col.k.value = 1 - (1 - this.kNow) ** 3; if (this.kNow === 1) col.k.value = 1; this.repaint(); }
     if (this.waveOn) { U.uWaveR.value += dt * (500 + U.uWaveR.value * 1.1); if (U.uWaveR.value > 9000) { U.uWaveR.value = 1e7; this.waveOn = false; } this.repaint(); }
     U.uGrow.value = Math.max(0, Math.min(1, (z - 13) / 1.1)); const near = z > 13 && this.show.buildings; this.town.visible = near; this.green.visible = near && z > 13.9 && this.quality !== 'low'; const shadows = z > 14.4 && this.quality !== 'low';
     // Chunks past the haze are not worth drawing, least of all on phones.
@@ -198,35 +192,13 @@ export class Scene3D implements CustomLayerInterface {
   }
 
   // ---- boundary curtains ----
-  async curtain(which: 'ac' | 'sel', g: C.MultiPoly | null, color = '#ffb020', height = 200, step = 60) {
-    const G = this.walls[which], old = [...G.children] as THREE.Mesh[], drop = () => old.forEach(o => { G.remove(o); o.geometry.dispose(); this.additive.delete(o.material as THREE.ShaderMaterial); }); G.userData.job = (G.userData.job ?? 0) + 1; const job = G.userData.job; if (!g) { drop(); return this.repaint(); }
-    const dem = which === 'ac' ? this.far : this.dem, rings = g.flatMap(p => p.slice(0, 1)).map(r => { const o: [number, number][] = []; r.map(toLocal).forEach((p, i, a) => { if (i) { const q = a[i - 1], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / step); for (let k = 1; k <= n; k++) o.push([q[0] + ((p[0] - q[0]) * k) / n, q[1] + ((p[1] - q[1]) * k) / n]); } else o.push(p); }); return o; });
+  async curtain(g: C.MultiPoly | null, color = '#ffb020', height = 200, step = 60) {
+    const G = this.wall, old = [...G.children] as THREE.Mesh[], drop = () => old.forEach(o => { G.remove(o); o.geometry.dispose(); this.additive.delete(o.material as THREE.ShaderMaterial); }); G.userData.job = (G.userData.job ?? 0) + 1; const job = G.userData.job; if (!g) { drop(); return this.repaint(); }
+    const dem = this.dem, rings = g.flatMap(p => p.slice(0, 1)).map(r => { const o: [number, number][] = []; r.map(toLocal).forEach((p, i, a) => { if (i) { const q = a[i - 1], n = Math.ceil(Math.hypot(p[0] - q[0], p[1] - q[1]) / step); for (let k = 1; k <= n; k++) o.push([q[0] + ((p[0] - q[0]) * k) / n, q[1] + ((p[1] - q[1]) * k) / n]); } else o.push(p); }); return o; });
     await dem.load(rings.flat()); if (job !== G.userData.job) return; drop(); const P: number[] = [], V: number[] = [], I: number[] = [];
     for (const r of rings) r.forEach(([x, y], i) => { const z = dem.at(x, y) - 1, s = P.length / 3; P.push(x, y, z, x, y, z); V.push(0, 1); if (i) I.push(s - 2, s, s + 1, s - 2, s + 1, s - 1); });
     const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); b.setAttribute('aV', new THREE.Float32BufferAttribute(V, 1)); b.setIndex(I);
-    const m = this.glow(CURTAIN_V, CURTAIN_F, { uC: { value: rgb(color) }, uH: { value: height }, uO: { value: which === 'ac' ? 0.75 : 0.9 } }, true); this.additive.add(m); this.blend(); G.add(this.mesh(b, m, 8)); this.repaint();
-  }
-  showCurtains(ac: boolean, sel: boolean) { this.walls.ac.visible = ac; this.walls.sel.visible = sel; this.pin.beam.visible &&= sel; this.pin.puck.visible &&= sel; }
-
-  // ---- 3D statistics ----
-  private cols = new Map<string, { o: THREE.Group; c: Uint8Array; h: Float32Array; ct: THREE.DataTexture; ht: THREE.DataTexture; k: THREE.IUniform }>(); private col = ''; private kNow = 1;
-  /** One lit column per area. Heights glide from the values shown before to the new ones. */
-  columns(src: string, areas: C.MultiPoly[] | null, rows: { c: string; h: number }[], snap: boolean) {
-    for (const [k, v] of this.cols) v.o.visible = k === src && !!areas; if (!areas) { this.col = ''; return this.repaint(); }
-    let v = this.cols.get(src); const fresh = this.col !== src; this.col = src;
-    if (!v) {
-      const c = new Uint8Array(512 * 4), h = new Float32Array(512 * 4), ct = new THREE.DataTexture(c, 512, 1, THREE.RGBAFormat), ht = new THREE.DataTexture(h, 512, 1, THREE.RGBAFormat, THREE.FloatType), k = { value: 1 }, u = { uCT: { value: ct }, uHT: { value: ht }, uK: k }, P: number[] = [], N: number[] = [], A: number[] = [], I: number[] = [], L: number[] = [], LA: number[] = [];
-      areas.forEach((g, id) => { for (const poly of g) { // drawn slightly inside its outline, so neighbours read as separate blocks
-        const r = poly[0].slice(0, -1).map(toLocal), b = [0, 1].map(o => { const q = r.map(p => p[o]); return (Math.min(...q) + Math.max(...q)) / 2; }), p = r.map(q => [b[0] + (q[0] - b[0]) * 0.962, b[1] + (q[1] - b[1]) * 0.962]); if (THREE.ShapeUtils.area(p.map(q => new THREE.Vector2(q[0], q[1]))) < 0) p.reverse(); const n = p.length; if (n < 3) continue;
-        for (let i = 0; i < n; i++) { const a = p[i], d = p[(i + 1) % n], l = Math.hypot(d[0] - a[0], d[1] - a[1]) || 1, s = P.length / 3; for (const [q, z] of [[a, 0], [d, 0], [d, 1], [a, 1]] as [number[], number][]) { P.push(q[0], q[1], z); N.push((d[1] - a[1]) / l, -(d[0] - a[0]) / l, 0); A.push(id); } I.push(s, s + 1, s + 2, s, s + 2, s + 3); L.push(a[0], a[1], 1, d[0], d[1], 1); LA.push(id, id); }
-        const s = P.length / 3, vs = p.map(q => new THREE.Vector2(q[0], q[1])); for (const q of p) { P.push(q[0], q[1], 1); N.push(0, 0, 1); A.push(id); } for (const f of THREE.ShapeUtils.triangulateShape(vs, [])) I.push(s + f[0], s + f[1], s + f[2]);
-      } });
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('aId', new THREE.Float32BufferAttribute(A, 1)); g.setIndex(I);
-      const e = new THREE.BufferGeometry(); e.setAttribute('position', new THREE.Float32BufferAttribute(L, 3)); e.setAttribute('normal', new THREE.Float32BufferAttribute(L.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); e.setAttribute('aId', new THREE.Float32BufferAttribute(LA, 1));
-      const o = new THREE.Group(), m = this.mat(COLUMN_V, COLUMN_F, { transparent: true, blending: THREE.NoBlending, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }, { ...u, uLine: { value: 0 } }), lm = this.mat(COLUMN_V, COLUMN_F, { transparent: true, opacity: 1, blending: THREE.NoBlending }, { ...u, uLine: { value: 1 } }), ls = new THREE.LineSegments(e, lm); ls.frustumCulled = false; ls.renderOrder = 10; o.add(this.mesh(g, m, 9), ls); this.scene.add(o); this.cols.set(src, (v = { o, c, h, ct, ht, k }));
-    }
-    v.o.visible = true; const at = this.kNow, x = v; rows.forEach((r, i) => { const o = i * 4, was = fresh ? 0 : x.h[o] + (x.h[o + 1] - x.h[o]) * at, q = parseInt(r.c.slice(1), 16); x.h[o] = was; x.h[o + 1] = Math.max(r.h, 1); x.h[o + 2] = 12; x.c.set([q >> 16, (q >> 8) & 255, q & 255, r.h < 0 ? 0 : 255], o); });
-    x.ct.needsUpdate = x.ht.needsUpdate = true; this.kNow = x.k.value = snap ? 1 : 0; this.repaint();
+    const m = this.glow(CURTAIN_V, CURTAIN_F, { uC: { value: rgb(color) }, uH: { value: height }, uO: { value: 0.9 } }, true); this.additive.add(m); this.blend(); G.add(this.mesh(b, m, 8)); this.repaint();
   }
 
   // ---- campaigns ----

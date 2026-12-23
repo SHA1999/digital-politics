@@ -44,3 +44,7 @@ let trees: Promise<string[]> | undefined;
 export const loadTrees = async (v: number) => { trees ??= get<string[]>('trees.json').catch(() => { trees = undefined; return []; }); const t = (await trees)[v]; return t ? decodeLine(t) : []; };
 export const loadPlaces = () => get<{ n: string; k: string; at: [number, number] }[]>('places.json').catch(() => []);
 export const padBox = (b: BBox, f = 0.08): BBox => { const x = (b[2] - b[0]) * f, y = (b[3] - b[1]) * f; return [b[0] - x, b[1] - y, b[2] + x, b[3] + y]; };
+
+export interface StateBase { roads: { h: string[]; p: string[] }; water: string[][]; river: string[]; sea: string[][]; park: string[][]; towns: { n: string; te: string; p: number; at: [number, number] }[]; states: Record<'AP' | 'TS', string[][]> }
+/** Highways, rivers, coast and towns of both states. Fetched only for people who may look beyond their constituency. */
+export const loadStateBase = () => get<StateBase>('state_base.json');

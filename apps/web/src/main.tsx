@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import '@fontsource-variable/inter/wght.css';
 import '@fontsource-variable/anek-telugu/wdth.css';
 import './styles.css';
 import { App } from './App.tsx';

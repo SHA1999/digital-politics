@@ -3,7 +3,7 @@ import * as C from '@kshetra/core';
 import { D, me, nameOf, scope, select, T, useApp } from '../store.ts';
 import type { Engine, Level } from '../map/engine.ts';
 import { picker } from '../App.tsx';
-import { Btn, nf, pct, Stat, Syn, Tabs } from '../ui.tsx';
+import { Btn, Head, nf, pct, Ring, Stat, Syn, Tabs } from '../ui.tsx';
 import { ramp } from './Plan.tsx';
 
 export const PC = ['#7c4dcc', '#c98500', '#009688', '#8a7f86', '#b9b0b5'];
@@ -18,16 +18,16 @@ export function ElectionsView({ eng }: { eng: Engine }) {
     return { rows: g.map(bs => C.aggregate(bs.map(b => rows[b]))), size: g.map(b => b.length), all: C.aggregate(mine.map(b => rows[b])), was: C.aggregate(mine.map(b => base[b])), flips: mine.filter(b => C.aggregate([rows[b]]).lead !== C.aggregate([base[b]]).lead).length };
   }, [pi, lv, sc, what, id]);
   useEffect(() => {
-    const t = x.rows.filter((_, i) => x.size[i]).map(r => r.turnout), lo = Math.min(...t), hi = Math.max(...t), me = Math.max(...x.rows.map(r => r.electors), 1), tall = { booth: 9000, ward: 1100, village: 9000, mandal: 9000 }[lv];
-    eng.choropleth(lv, x.rows.map((r, i) => { if (!x.size[i]) return { c: '#59607a', h: 0 }; const f = (r.turnout - lo) / (hi - lo || 1), m = Math.min(1, r.marginPct / 0.3), e = r.electors / me; if (r.suppressed) return { c: '#7b8296', h: 60 }; return mt === 'turnout' ? { c: ramp(f), h: tall * (0.08 + f * 0.92) } : mt === 'electors' ? { c: ramp(e), h: tall * e } : mt === 'lead' ? { c: PC[r.lead], h: tall * (0.1 + m * 0.9) } : { c: ramp(m), h: tall * m }; }));
+    const t = x.rows.filter((_, i) => x.size[i]).map(r => r.turnout), lo = Math.min(...t), hi = Math.max(...t), me = Math.max(...x.rows.map(r => r.electors), 1);
+    eng.choropleth(lv, x.rows.map((r, i) => { if (!x.size[i]) return null; const f = (r.turnout - lo) / (hi - lo || 1), m = Math.min(1, r.marginPct / 0.3), e = r.electors / me; if (r.suppressed) return '#8797aa'; return mt === 'turnout' ? ramp(f) : mt === 'electors' ? ramp(e) : mt === 'lead' ? PC[r.lead] : ramp(m); }));
     picker.current = p => { const i = D.geo.poly[lv].findIndex(g => C.inPoly(p.lngLat, g)); if (i >= 0 && x.size[i]) select({ [lv]: i }); return true; };
   }, [eng, x, mt, lv, light]);
   useEffect(() => { if (lv === 'ward') select({ village: B.wards[0].v }); }, [lv]);
   const name = (i: number) => (lv === 'booth' ? T(`Booth ${i + 1}`, `బూత్ ${i + 1}`) : lv === 'ward' ? T(`Ward ${B.wards[i].no}`, `వార్డు ${B.wards[i].no}`) : nameOf(B[`${lv}s` as 'villages'][i])), order = x.rows.map((_, i) => i).filter(i => x.size[i]).sort((a, b) => (mt === 'turnout' ? x.rows[a].turnout - x.rows[b].turnout : mt === 'electors' ? x.rows[b].electors - x.rows[a].electors : x.rows[a].marginPct - x.rows[b].marginPct));
-  return <><p className="banner"><Syn>{T('Synthetic', 'నమూనా')}</Syn> {T('Invented figures with fictional parties, not real results.', 'కల్పిత పార్టీలతో ఊహాత్మక అంకెలు, నిజమైన ఫలితాలు కావు.')}</p>
+  return <><Head over={T(D.polls[pi].label, `నమూనా ఎన్నిక ${pi + 1}`)} title={T('Results', 'ఫలితాలు')} sub={T(`${nf(x.all.electors)} registered electors`, `${nf(x.all.electors)} నమోదిత ఓటర్లు`)}><Ring f={x.all.turnout} label={T(`Turnout ${pct(x.all.turnout, 1)}`, `పోలింగ్ ${pct(x.all.turnout, 1)}`)} /></Head><p className="banner"><Syn>{T('Synthetic', 'నమూనా')}</Syn> {T('Invented figures with fictional parties, not real results.', 'కల్పిత పార్టీలతో ఊహాత్మక అంకెలు, నిజమైన ఫలితాలు కావు.')}</p>
     <Tabs label={T('Elections', 'ఎన్నికలు')} value={tab} set={setTab} items={[['results', T('Past results', 'గత ఫలితాలు')], ...(C.can(me().role, 'scenario.run') ? [['what', T('What if', 'ఒకవేళ')] as ['what', string]] : [])]} />
     <div className="stack"><div className="two"><label className="fld">{T('Poll', 'ఎన్నిక')}<select value={pi} onChange={e => setP(+e.target.value)}>{D.polls.map((p, i) => <option key={p.id} value={i}>{T(p.label, `నమూనా ఎన్నిక ${i + 1}`)}</option>)}</select></label><label className="fld">{T('Area', 'ప్రాంతం')}<select value={lv} onChange={e => setLv(e.target.value as Level)}><option value="mandal">{T('Mandals', 'మండలాలు')}</option><option value="village">{T('Villages', 'గ్రామాలు')}</option><option value="ward">{T('Wards', 'వార్డులు')}</option><option value="booth">{T('Booths', 'బూత్‌లు')}</option></select></label></div>
-      <div className="fld">{T('Height and colour show', 'ఎత్తు, రంగు సూచించేవి')}<Tabs label={T('Measure', 'కొలమానం')} value={mt} set={setMt} items={[['turnout', T('Turnout', 'పోలింగ్')], ['lead', T('Leader', 'ముందంజ')], ['margin', T('Margin', 'తేడా')], ['electors', T('Electors', 'ఓటర్లు')]]} /></div>
+      <div className="fld">{T('Colour shows', 'రంగు సూచించేది')}<Tabs label={T('Measure', 'కొలమానం')} value={mt} set={setMt} items={[['turnout', T('Turnout', 'పోలింగ్')], ['lead', T('Leader', 'ముందంజ')], ['margin', T('Margin', 'తేడా')], ['electors', T('Electors', 'ఓటర్లు')]]} /></div>
       {mt === 'lead' ? <ul className="legend">{[0, 1, 2].map(i => <li key={i}><i style={{ background: PC[i] }} />{party(i)}</li>)}</ul> : <div className="ramp"><span>{T('Low', 'తక్కువ')}</span>{[0, 1, 2, 3, 4, 5].map(i => <i key={i} style={{ background: ramp(i / 5) }} />)}<span>{T('High', 'ఎక్కువ')}</span></div>}
       {what && <WhatIf sc={sc} set={setSc} />}
       <div className="stats"><Stat v={nf(x.all.electors)} k={T('Registered electors', 'నమోదిత ఓటర్లు')} /><Stat v={pct(x.all.turnout, 1)} k={T('Turnout', 'పోలింగ్ శాతం')} note={what && x.was.turnout !== x.all.turnout ? T(`was ${pct(x.was.turnout, 1)}`, `ముందు ${pct(x.was.turnout, 1)}`) : undefined} />{what && <Stat v={nf(x.flips)} k={T('Booths that change leader', 'ముందంజ మారిన బూత్‌లు')} />}</div>

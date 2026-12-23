@@ -3,6 +3,7 @@ import * as C from '@kshetra/core';
 import { loadGeo, type Geo } from './data.ts';
 import { allOps, clearOps, dropBoot, dropOp, keepBoot, lastBoot, putOp } from './offline.ts';
 import type { Light } from './map/light.ts';
+import type { Base } from './map/engine.ts';
 import { api, API_URL, HttpError, type Boot } from './api.ts';
 
 export type View = 'map' | 'replay' | 'team' | 'elections' | 'plan' | 'command' | 'field';
@@ -19,30 +20,39 @@ export const D = {} as {
 
 interface S {
   phase: 'loading' | 'login' | 'ready' | 'error'; error: string; progress: number; rev: number; lang: Lang; view: View; me: string; sel: Sel;
-  online: boolean; queue: C.Op[]; syncing: boolean; toast: string; sheet: 0 | 1 | 2; light: Light; panel: boolean; riding: boolean;
+  online: boolean; queue: C.Op[]; syncing: boolean; toast: string; sheet: 0 | 1 | 2; light: Light; riding: boolean; seat: number; base: Base; planTab: 'now' | 'days' | 'next';
 }
 const read = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
-const hash = () => { const h = location.hash.slice(1) as View; return VIEWS.includes(h) ? h : 'map'; };
-const look = (): Light => { const l = read('light'); return l === 'day' || l === 'night' ? l : 'dusk'; };
-const dress = (l: Light) => { document.documentElement.dataset.light = l; document.querySelector('meta[name=theme-color]')?.setAttribute('content', { day: '#dfe6ea', dusk: '#26345f', night: '#070b14' }[l]); }; dress(look());
-export const useApp = create<S>(() => ({ phase: 'loading', error: '', progress: 0, rev: 0, lang: read('lang') === 'te' ? 'te' : 'en', view: hash(), me: 'u-state', sel: {}, online: true, queue: [], syncing: false, toast: '', sheet: 1, light: look(), panel: true, riding: false }));
+const hash = () => { const h = location.hash.slice(1) as View; return VIEWS.includes(h) ? h : null; };
+const look = (): Light => (read('light') === 'night' ? 'night' : 'day');
+const dress = (l: Light) => { document.documentElement.dataset.light = l; document.querySelector('meta[name=theme-color]')?.setAttribute('content', { day: '#ffffff', night: '#17272f' }[l]); }; dress(look());
+export const useApp = create<S>(() => ({ phase: 'loading', error: '', progress: 0, rev: 0, lang: read('lang') === 'te' ? 'te' : 'en', view: hash() ?? 'map', me: 'u-state', sel: {}, online: true, queue: [], syncing: false, toast: '', sheet: 1, light: look(), riding: false, seat: -1, base: 'map', planTab: 'now' }));
 const set = useApp.setState, get = useApp.getState;
 
 export const T = (en: string, te: string) => (get().lang === 'te' ? te : en);
 export const nameOf = (x: { name: string; te: string }) => (get().lang === 'te' ? x.te : x.name);
 export const me = () => D.members.find(m => m.id === get().me)!;
 export const scope = () => C.boothScope(me(), D.geo.B);
+/** Where the map starts: a master admin on the whole state, everyone else on their own ground. */
+export const startView = (): View => { const r = me().role; return r === 'state_admin' ? 'command' : r === 'worker' ? 'field' : 'map'; };
 export const setLang = (lang: Lang) => { write('lang', lang); document.documentElement.lang = lang; set({ lang }); };
 export const setLight = (light: Light) => { write('light', light); dress(light); set({ light }); };
-export const go = (view: View) => { if (location.hash.slice(1) !== view) location.hash = view; set({ view, sheet: 1, panel: true }); };
-addEventListener('hashchange', () => set({ view: hash() }));
+export const go = (view: View) => { if (location.hash.slice(1) !== view) location.hash = view; set({ view, sheet: 1 }); };
+addEventListener('hashchange', () => set({ view: hash() ?? startView() }));
 let tt = 0;
 export const toast = (s: string) => { set({ toast: s }); clearTimeout(tt); tt = setTimeout(() => set({ toast: '' }), 4200) as unknown as number; };
 
-/** Selecting a unit fills in its parents, so the breadcrumb is always complete. */
+/** The villages the signed-in person may see. Null means the whole constituency. */
+export const myArea = () => C.areaVillages(me(), D.geo.B);
+/** Top of the map for this person: the constituency, or the one mandal or village they were given. Several villages have no single unit, so that stays empty. */
+export function rootSel(): Sel {
+  const a = myArea(), { B } = D.geo; if (!a?.size) return {}; const [v] = a; if (a.size === 1) return { village: v, mandal: B.villages[v].m };
+  const m = B.villages[v].m, all = B.villages.flatMap((x, i) => (x.m === m ? [i] : [])); return a.size === all.length && all.every(i => a.has(i)) ? { mandal: m } : {};
+}
+/** Selecting a unit fills in its parents, so the breadcrumb is always complete. Selecting nothing returns to the top. */
 export function select(s: Sel) {
-  const { B, net } = D.geo, o: Sel = { ...s };
+  const { B, net } = D.geo, o: Sel = Object.values(s).some(x => x !== undefined) ? { ...s } : rootSel();
   if (o.house !== undefined) o.street = +o.house.split(':')[0];
   if (o.street !== undefined) o.booth = net.booth[o.street];
   if (o.booth !== undefined) { const b = B.booths[o.booth]; o.village = b.v; if (b.w >= 0) o.ward = b.w; else delete o.ward; }
@@ -51,7 +61,9 @@ export function select(s: Sel) {
   set({ sel: o });
 }
 
-export function setMember(id: string) { write('me', id); set({ me: id, sel: {} }); if (me().role === 'worker' && !['field', 'map'].includes(get().view)) go('field'); else if (get().view === 'command' && !C.can(me().role, 'state.view')) go('map'); }
+export function setMember(id: string) { write('me', id); set({ me: id, seat: -1 }); select({}); go(startView()); }
+/** Someone's area changed: refresh the member list, and the map if it is the reader's own. */
+const areas = () => { D.members = C.withAreas(D.members, D.shared.areas, D.geo.B); };
 
 const base0 = (): C.Assignment[] => Object.values(D.shared.assignments);
 export const assignments = base0;
@@ -90,15 +102,16 @@ export async function boot() {
       }
       seedAudit(); const m = read('me'); if (m && D.members.some(x => x.id === m)) set({ me: m });
     }
-        // On a shared phone, another person's unsent work stays stored until they sign in.
+    // On a shared phone, another person's unsent work stays stored until they sign in.
     const rows = (await allOps()).filter(r => !API_URL || r.op.actor === get().me), queue: C.Op[] = [];
     for (const r of rows.sort((a, b) => a.op.at - b.op.at)) { if (r.sent) { if (!API_URL && C.applyOp(D.shared, r.op)) audit(r.op); } else { C.applyOp(D.shared, r.op); queue.push(r.op); } }
+    areas();
     for (let i = -C.DAYS + 1; i <= 0; i++) {
       const date = C.addDays(D.today, i); D.days.push(date);
       addDay(date, tracksOn(date), visitsList().filter(v => C.istDate(v.at) === date).length, base0().filter(a => a.date === date));
       if (i % 3 === 0) { set({ progress: 0.8 + (0.2 * (i + C.DAYS)) / C.DAYS }); await pause(); }
     }
-    set({ phase: 'ready', progress: 1, queue, online: navigator.onLine !== false, rev: get().rev + 1 }); flush();
+    set({ phase: 'ready', progress: 1, view: hash() ?? startView(), sel: rootSel(), queue, online: navigator.onLine !== false, rev: get().rev + 1 }); flush();
   } catch (e) { set({ phase: 'error', error: e instanceof Error ? e.message : String(e) }); }
 }
 function seedAudit() {
@@ -108,36 +121,40 @@ const audit = (op: C.Op) => C.appendAudit(D.audit, { at: op.at, actor: op.actor,
 
 const device = read('device') ?? crypto.randomUUID?.() ?? String(Math.random()); write('device', device);
 const uid = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const countTrack = (t: C.Track) => { const i = D.days.indexOf(t.date); C.addTrack(D.geo.net, D.cov, t); if (i >= 0) { const s = C.summarise(D.geo.net, D.cov); D.daily[i] = { ...D.daily[i], travelled: D.daily[i].travelled + C.travelled(t.fixes, t.mode) / 1000, coveredKm: s.coveredKm }; } };
 /** Every change goes through here: permission check, apply locally, queue, then sync when possible. */
 export function dispatch(...ps: C.Payload[]): boolean {
   const ops: C.Op[] = [];
   for (const p of ps) {
-    const op = { ...p, id: uid(), device, actor: get().me, at: Date.now() } as C.Op, no = C.refuse(op, me(), D.geo.B, D.shared);
+    const op = { ...p, id: uid(), device, actor: get().me, at: Date.now() } as C.Op, no = C.refuse(op, me(), D.geo.B, D.shared, D.members);
     if (no) { toast(T(`Not allowed: ${no}`, `అనుమతి లేదు: ${no}`)); return false; }
     ops.push(op);
   }
   for (const op of ops) {
-    C.applyOp(D.shared, op); putOp(op, 0);
-    if (op.type === 'track.add') { const i = D.days.indexOf(op.data.date); C.addTrack(D.geo.net, D.cov, op.data); if (i >= 0) { const s = C.summarise(D.geo.net, D.cov); D.daily[i] = { ...D.daily[i], travelled: D.daily[i].travelled + C.travelled(op.data.fixes, op.data.mode) / 1000, coveredKm: s.coveredKm }; } }
+    C.applyOp(D.shared, op); putOp(op, 0); if (op.type === 'member.area') areas();
+    if (op.type === 'track.add') countTrack(op.data);
     if (op.type === 'visit.add' && D.daily.length) D.daily[D.daily.length - 1].visits++;
   }
   set({ rev: get().rev + 1, queue: [...get().queue, ...ops] }); setTimeout(flush, 500); return true;
 }
 
-export async function flush() {
-  const { online, queue, syncing } = get(); if (!online || !queue.length || syncing) return; set({ syncing: true });
+/** Sends waiting changes. With `pull` it also asks the server for other people's changes when there is nothing to send. */
+export async function flush(pull = false) {
+  const { online, queue, syncing, phase } = get(); if (!online || syncing || phase !== 'ready' || !(queue.length || (pull && API_URL))) return; set({ syncing: true });
   try {
     if (API_URL) {
       const r = await api.sync(queue); D.audit = r.audit;
-      for (const o of r.ops) C.applyOp(D.shared, o);
+      for (const o of r.ops) if (C.applyOp(D.shared, o) && o.type === 'track.add') countTrack(o.data); const moved = r.ops.some(o => o.type === 'member.area' && o.data.member === get().me); areas();
       for (const id of r.accepted) await dropOp(id);
       for (const x of r.rejected) { await dropOp(x.id); toast(T(`The server refused a change: ${x.reason}`, `సర్వర్ మార్పును తిరస్కరించింది: ${x.reason}`)); }
-      if (r.rejected.length) { set({ syncing: false }); return void boot(); }
+      // A new area also means different visits and work, so everything is fetched again.
+      if (r.rejected.length || moved) { set({ syncing: false }); return void boot(); }
     } else for (const op of queue) { audit(op); await putOp(op, 1); }
     const sent = new Set(queue.map(o => o.id)); set({ queue: get().queue.filter(o => !sent.has(o.id)), syncing: false, rev: get().rev + 1 });
   } catch (e) { set({ syncing: false }); if (e instanceof HttpError && e.status === 401) set({ phase: 'login' }); else setTimeout(flush, 15000); }
 }
-export const setOnline = (online: boolean) => { set({ online }); if (online) flush(); };
+export const setOnline = (online: boolean) => { set({ online }); if (online) flush(true); };
+if (API_URL) { setInterval(() => { if (!document.hidden) flush(true); }, 45_000); addEventListener('visibilitychange', () => { if (!document.hidden) flush(true); }); }
 addEventListener('online', () => setOnline(true)); addEventListener('offline', () => setOnline(false));
 /** Unsent work stays on the device and goes out when the same person signs in again. */
 export async function signOut() { api.token = ''; await dropBoot(); location.reload(); }

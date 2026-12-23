@@ -32,6 +32,9 @@ export interface Assignment {
 export type Role = 'state_admin' | 'manager' | 'coordinator' | 'worker' | 'analyst';
 export interface Member { id: string; name: string; te: string; role: Role; mandal: number; booths: number[] }
 
+/** What a field worker is given: one village, or a whole mandal when `village` is -1. */
+export interface Area { mandal: number; village: number }
+
 export interface BoothPoll { electors: number; votes: number[] }
 export interface Poll { id: string; label: string; cycle: number; booths: BoothPoll[] }
 /** Fictional parties. Index 3 is every other candidate, index 4 is NOTA. */

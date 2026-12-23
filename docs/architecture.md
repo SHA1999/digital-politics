@@ -30,15 +30,17 @@
 
 ## Roles
 
-| | State user | Manager | Coordinator | Field worker | Analyst |
+| | Master admin | Manager | Coordinator | Field worker | Analyst |
 |---|---|---|---|---|---|
-| Sees | all seats | one seat | one mandal | own booths, tracks and tasks | results and state totals |
+| Sees | all seats | one seat | one mandal | only the villages given to them, own tracks and tasks | results and state totals |
 | Edits boundaries | yes | yes | drafts only | no | no |
-| Assigns work | yes | yes | in the mandal | no | no |
+| Assigns work and areas | yes | yes | in the mandal | no | no |
 | Records tracks and visits | yes | yes | yes | yes | no |
 | Reads activity history | yes | yes | no | no | no |
 
 `packages/core/src/access.ts` is the reference.
+
+A field worker's area is a set of whole villages. Giving someone a mandal or a village is a `member.area` change: it syncs like any other, the newest one wins, and it is written to the activity history. The server then sends that person only the visits and work inside the area, and the map masks everything outside it. Geography files are open data and are served to everyone.
 
 ## Growing to a state
 
@@ -59,13 +61,15 @@ What needs building first:
 - Everyone signs in with a password. There is no OTP, password reset or user management screen yet.
 - Unsent changes on a shared phone stay there until the same person signs in again.
 
-## How the 3D scene is drawn
+## How the map is drawn
 
-`apps/web/src/map/engine.ts` owns the MapLibre map: ground, roads, borders, camera and clicks. `scene.ts` is one MapLibre custom layer that uses three.js in the same WebGL context, so there is a single canvas and a shared depth buffer.
+`apps/web/src/map/engine.ts` owns the MapLibre map, and nothing else touches it. The default is flat with north up.
 
-- **Buildings** are merged into blocks of about 420 m and dropped when out of view. Windows, doors and night lights are computed in the shader. A small texture holds each building's visit colour, so a new visit changes four bytes and no geometry.
-- **Shadows** redraw the building mesh flattened along the sun's direction. This needs no shadow map and follows the time of day.
-- **Trails** store the time at every point. Replay changes one number per frame.
-- **Columns** in Elections, Plan and State read their heights from a texture and glide between values.
-- `light.ts` holds the three times of day. They also decide whether panels are light or dark.
-- The scene starts lighter on phones and drops shadows, trees and sharpness if frames arrive slowly. Add `?q=high`, `?q=mid` or `?q=low` to the address to fix the level.
+- **Whole state**: `state_base.json` holds highways, rivers, coast and towns for both states. It is fetched only for roles that may see the state.
+- **Constituency**: streets, water and borders come from the geography bundle. Buildings load village by village as they come into view, and their colour is MapLibre feature state, so a new visit changes one value.
+- **Areas**: `setScope` takes the villages a person may see. Shared village edges cancel out to give one outline, which gets the amber border. A mask covers the rest, and clicks, names, buildings and panning stop at the edge.
+- **Names and buttons** are HTML, because map text cannot shape Telugu. They hide when they would overlap, most important first.
+- **Replay** moves one marker per campaign each frame and redraws trails about six times a second (`trail.ts`).
+- `light.ts` holds the day and night colours.
+
+The optional 3D view is `scene.ts`, a MapLibre custom layer that uses three.js in the same WebGL context. It is downloaded the first time someone turns it on. Buildings are merged into blocks of about 420 m, shadows are the same mesh flattened along the sun's direction, and trees, shadows and sharpness drop if frames arrive slowly. Add `?q=high`, `?q=mid` or `?q=low` to the address to fix the level.

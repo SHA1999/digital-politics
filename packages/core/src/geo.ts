@@ -69,3 +69,21 @@ export function bboxOf(m: MultiPoly): BBox {
   return b;
 }
 export const bboxHit = (a: BBox, b: BBox) => a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1];
+
+/**
+ * Outline of several touching areas. Neighbours share exact corners, so an edge used twice lies inside and drops out.
+ * `rings` run around the whole; `holes` are gaps enclosed by it.
+ */
+export function outline(areas: MultiPoly[]): { rings: Ring[]; holes: Ring[] } {
+  const key = (p: LL) => `${p[0].toFixed(6)},${p[1].toFixed(6)}`, once = new Map<string, [LL, LL]>();
+  for (const g of areas) for (const poly of g) for (const r of poly) for (let i = 1; i < r.length; i++) { const a = key(r[i - 1]), b = key(r[i]); if (a === b) continue; const k = a < b ? `${a}|${b}` : `${b}|${a}`; if (!once.delete(k)) once.set(k, [r[i - 1], r[i]]); }
+  const at = new Map<string, Set<string>>(); for (const [k, [a, b]] of once) for (const p of [a, b]) { const s = at.get(key(p)); if (s) s.add(k); else at.set(key(p), new Set([k])); }
+  const all: Ring[] = [];
+  for (const [k0, [s, e]] of once) {
+    if (!at.get(key(s))!.has(k0)) continue; const ring: Ring = [s]; let k = k0, p = e;
+    for (;;) { for (const q of once.get(k)!) at.get(key(q))!.delete(k); ring.push(p); const n = [...at.get(key(p))!][0]; if (n === undefined || key(p) === key(s)) break; const [a, b] = once.get(n)!; k = n; p = key(a) === key(p) ? b : a; }
+    if (ring.length > 3 && key(ring[0]) === key(ring[ring.length - 1])) all.push(ring);
+  }
+  const inside = (r: Ring) => all.filter(o => o !== r && inRing([(r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2], o)).length % 2 === 1;
+  return { rings: all.filter(r => !inside(r)), holes: all.filter(inside) };
+}

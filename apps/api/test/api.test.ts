@@ -21,7 +21,7 @@ beforeAll(async () => {
   A = (await seedTenant(c, { slug: 'a', name: 'A', seat: SEAT, password: PW, domain: 'a.example' }))!; B = (await seedTenant(c, { slug: 'b', name: 'B', seat: SEAT, password: PW, domain: 'b.example', campaign: false }))!; await c.end();
   // The API connects the way production should: a login that owns nothing and only belongs to kshetra_app.
   await admin(`create role ${LOGIN} login password 'x' in role kshetra_app`); const as = new URL(url); as.username = LOGIN; as.password = 'x'; pool = makePool(url); limited = makePool(as.href); app = await buildApp({ pool: limited, secret: 'x'.repeat(40), loginsPerMinute: 100 });
-  for (const e of ['manager@a.example', 'state@a.example', 'analyst@a.example', 'coordinator0@a.example', 'coordinator1@a.example', 'anitha@a.example', 'bhaskar@a.example', 'manager@b.example']) { const r = await app.inject({ method: 'POST', url: '/v1/login', payload: { email: e, password: PW } }); expect(r.statusCode, `${e}: ${r.body}`).toBe(200); tok[e.replace('.example', '')] = r.json().token; }
+  for (const e of ['manager@a.example', 'state@a.example', 'analyst@a.example', 'coordinator0@a.example', 'coordinator1@a.example', 'anitha@a.example', 'bhaskar@a.example', 'chandrika@a.example', 'manager@b.example']) { const r = await app.inject({ method: 'POST', url: '/v1/login', payload: { email: e, password: PW } }); expect(r.statusCode, `${e}: ${r.body}`).toBe(200); tok[e.replace('.example', '')] = r.json().token; }
 });
 afterAll(async () => { await app?.close(); await pool?.end(); await limited?.end(); await admin(`drop database if exists ${NAME} with (force)`); await admin(`drop role if exists ${LOGIN}`); });
 
@@ -58,10 +58,18 @@ describe('tenant isolation', () => {
 describe('roles', () => {
   it('limits what each role downloads', async () => {
     const f = (await call('anitha@a', 'GET', '/v1/bootstrap')).body, m = (await call('manager@a', 'GET', '/v1/bootstrap')).body, co = (await call('coordinator1@a', 'GET', '/v1/bootstrap')).body;
-    expect(f.tracks.length).toBeGreaterThan(0); expect(f.tracks.every((t: C.Track) => t.member === 'u-f01')).toBe(true); expect(f.visits.every((v: C.Visit) => F1.booths.includes(v.booth))).toBe(true); expect(f.polls).toEqual([]); expect(f.audit).toEqual([]);
+    expect(f.tracks.length).toBeGreaterThan(0); expect(f.tracks.every((t: C.Track) => t.member === 'u-f01')).toBe(true); expect(f.visits.every((v: C.Visit) => C.boothScope(F1, geo.B)(v.booth))).toBe(true); expect(f.polls).toEqual([]); expect(f.audit).toEqual([]);
     expect(m.tracks.length).toBeGreaterThan(co.tracks.length); expect(co.visits.every((v: C.Visit) => geo.B.villages[geo.B.booths[v.booth].v].m === 1)).toBe(true); expect(m.seats).toEqual([]); expect((await call('state@a', 'GET', '/v1/bootstrap')).body.seats).toHaveLength(294);
   });
   it.each([['anitha@a', '/v1/results?poll=poll-1'], ['anitha@a', '/v1/audit'], ['manager@a', '/v1/state'], ['analyst@a', '/v1/audit'], ['anitha@a', '/v1/plan']])('%s may not open %s', async (w, p) => { expect((await call(w, 'GET', p)).status).toBe(403); });
+  it('moves a field worker to another village, and their data follows', async () => {
+    const village = geo.B.villages.findIndex((v, i) => v.m === 2 && geo.B.booths.some(b => b.v === i)), d = { mandal: 2, village }, area = (by: string, member = 'u-f03', x: C.Area = d, at = Date.now()) => op(by, { type: 'member.area', data: { ...x, member, name: C.areaName(x, geo.B) } }, at), first = (await call('chandrika@a', 'GET', '/v1/bootstrap')).body;
+    expect((await send('chandrika@a', [area('u-f03')])).rejected[0].reason).toMatch(/may not/); expect((await send('coordinator1@a', [area('u-co1')])).rejected[0].reason).toMatch(/outside your mandal/); expect((await send('manager@a', [area('u-mgr', 'u-co1')])).rejected[0].reason).toMatch(/only a field worker/);
+    expect((await send('state@a', [area('u-state')])).rejected).toEqual([]); expect((await send('manager@a', [area('u-mgr', 'u-f03', { mandal: 1, village: -1 }, Date.now() - 60000)])).rejected).toEqual([]); // an older change, sent late
+    const now = (await call('chandrika@a', 'GET', '/v1/bootstrap')).body, self = now.members.find((m: C.Member) => m.id === 'u-f03'), ok = C.boothScope(self, geo.B); expect(self.mandal).toBe(2); expect(self.booths).toEqual(C.boothsOf(d, geo.B));
+    expect(now.visits.every((v: C.Visit) => ok(v.booth))).toBe(true); expect(now.assignments.every((a: C.Assignment) => ok(a.booth) && a.member === 'u-f03')).toBe(true); expect(now.assignments.length).toBeLessThan(first.assignments.length);
+    expect((await send('chandrika@a', [])).ops.some((o: C.Op) => o.type === 'member.area')).toBe(true); expect((await send('anitha@a', [])).ops.some((o: C.Op) => o.type === 'member.area')).toBe(false);
+  });
   it('refuses work outside a person\'s area or in another name', async () => {
     const other = geo.B.booths.findIndex((b, i) => geo.B.villages[b.v].m === 1 && geo.net.booth.includes(i)), r = await send('anitha@a', [op('u-f02', visit()), op('u-f01', visit(1, { member: 'u-f02' })), op('u-f01', task('t1', 'u-f01'))]);
     expect(r.accepted).toEqual([]); expect(r.rejected).toHaveLength(3); expect((await send('coordinator0@a', [op('u-co0', task('t2', 'u-co0', other))])).rejected[0].reason).toMatch(/outside your area/);
